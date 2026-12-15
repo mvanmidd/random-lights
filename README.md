@@ -1,0 +1,17 @@
+# random-lights
+
+WS2812B LED strip controllers on small Arduino-compatible boards, built and flashed
+from the command line with `arduino-cli` (no Arduino IDE). Each folder is one board,
+with its own `flash.sh` (compile + upload), `monitor.sh` (read serial) and `send.sh`
+(send a serial command, e.g. pick a pattern); see the README in each.
+
+| Folder | Board | What it runs |
+|---|---|---|
+| `feather-esp32s3-ws2812b/` | Adafruit Feather ESP32-S3 (No PSRAM) | Christmas lights, 140 LEDs, 4A on a dedicated 5V supply |
+| `feather-m0-ws2812b/` | Adafruit Feather M0 Basic Proto | Christmas lights, 140 LEDs, 400mA; pattern button; remembers the chosen pattern |
+| `feather-esp32s2-ws2812b/` | Adafruit Feather ESP32-S2 | The original pattern set, with fuel-gauge battery monitoring and logs |
+| `promicro-ws2812b/` | Pro Micro clone (ATmega32u4) | Simple patterns and warm-white/candle sketches |
+
+One-time setup: `brew install arduino-cli`, then install the cores (`arduino:avr`,
+`adafruit:samd`, `esp32:esp32`) and libraries (FastLED, Adafruit NeoPixel,
+Adafruit MAX1704X, FlashStorage) with `arduino-cli core install` / `lib install`.
