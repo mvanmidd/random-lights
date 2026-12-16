@@ -21,8 +21,8 @@ Runs from a dedicated 5V supply, so the strip's current limit is **4A**.
 Same commands as the M0 (see its README for the pattern list):
 
 ```sh
-./flash.sh                      # compile + upload lights/ (REMEMBER_PATTERN off)
-REMEMBER_PATTERN=1 ./flash.sh   # same, keeping the chosen pattern across power-downs
+./flash.sh                      # compile + upload lights/ (remembers the chosen pattern)
+REMEMBER_PATTERN=0 ./flash.sh   # same, without remembering the pattern
 ./send.sh x                     # rotate Christmas patterns ('A'-'M' to hold one)
 ./send.sh '?'                   # current pattern and settings
 ./monitor.sh 15

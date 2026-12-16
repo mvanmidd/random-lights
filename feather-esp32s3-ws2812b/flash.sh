@@ -1,7 +1,7 @@
 #!/bin/bash
 # Compile and upload a sketch to the Adafruit Feather ESP32-S3 (No PSRAM).
 # Usage: ./flash.sh [sketch_dir]          (default: lights)
-#        REMEMBER_PATTERN=1 ./flash.sh   (lights/: save the last pattern choice across
+#        REMEMBER_PATTERN=0 ./flash.sh   (lights/: don't save the last pattern choice across
 #                                         power-downs; see lights.ino)
 #
 # Normal case: a sketch is running, and arduino-cli resets the board into its ROM
@@ -31,7 +31,7 @@ for p in json.load(sys.stdin).get("detected_ports", []):
     if vid == "0x303a": print(p["port"]["address"], "rom"); break'
 }
 
-REMEMBER_PATTERN="${REMEMBER_PATTERN:-0}"
+REMEMBER_PATTERN="${REMEMBER_PATTERN:-1}"
 echo "Building $SKETCH with REMEMBER_PATTERN=$REMEMBER_PATTERN"
 arduino-cli compile -b "$FQBN" --output-dir "$BUILD" \
   --build-property "compiler.cpp.extra_flags=-DREMEMBER_PATTERN=$REMEMBER_PATTERN" "$SKETCH"

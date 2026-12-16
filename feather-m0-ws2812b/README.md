@@ -3,7 +3,7 @@
 Port of `../feather-esp32s2-ws2812b/lights` (same patterns and serial commands) to an
 Adafruit Feather M0 Basic Proto (SAMD21, 48MHz, 3.3V logic), plus 13 Christmas
 patterns that it rotates through by default. It's a semi-permanent install in a
-kid's room, flashed with `REMEMBER_PATTERN=1` so a chosen pattern survives power-downs.
+kid's room; it remembers the chosen pattern across power-downs (`REMEMBER_PATTERN`, on by default).
 
 | Thing | Value |
 |---|---|
@@ -20,8 +20,8 @@ kid's room, flashed with `REMEMBER_PATTERN=1` so a chosen pattern survives power
 ## Use
 
 ```sh
-REMEMBER_PATTERN=1 ./flash.sh   # compile + upload lights/ (how the installed board is flashed)
-./flash.sh            # same, without remembering the pattern (the code's default)
+./flash.sh            # compile + upload lights/ (remembers the chosen pattern)
+REMEMBER_PATTERN=0 ./flash.sh   # same, without remembering the pattern
 ./send.sh x           # rotate the Christmas patterns (default at boot, 30s each)
 ./send.sh K           # hold one Christmas pattern (A-M)
 ./send.sh 3           # hold original pattern 0-9
@@ -69,7 +69,7 @@ next letter automatically.
 
 ## Remembering the pattern (`REMEMBER_PATTERN` feature flag)
 
-Off in the code by default; turned on at build time with `REMEMBER_PATTERN=1 ./flash.sh`.
+On by default (since 2026-12-15); build with `REMEMBER_PATTERN=0 ./flash.sh` to turn it off.
 When on, the last choice made with the button or serial is restored at power-up:
 either a fixed pattern or "rotating" (Christmas or all).
 

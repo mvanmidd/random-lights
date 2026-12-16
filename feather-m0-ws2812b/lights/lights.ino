@@ -17,10 +17,10 @@
 // Button between pin 6 and 3V (internal pull-down, so pressed = HIGH): short press =
 // next pattern in the current set (stops rotating), hold 1s = resume rotating that set.
 //
-// REMEMBER_PATTERN (feature flag, off by default): when 1, the last pattern choice made
+// REMEMBER_PATTERN (feature flag, on by default): when 1, the last pattern choice made
 // with the button or serial (a fixed pattern, or rotating) is saved to flash a few
 // seconds after it's made and restored at power-up. Build with it on using
-// `REMEMBER_PATTERN=1 ./flash.sh`. Reflashing clears the saved choice.
+// `REMEMBER_PATTERN=0 ./flash.sh` to turn it off. Reflashing clears the saved choice.
 //
 // Pin 9 is the battery sense input (A7); don't wire anything to it.
 
@@ -31,7 +31,7 @@
 #include "battery.h"
 
 #ifndef REMEMBER_PATTERN
-#define REMEMBER_PATTERN 0
+#define REMEMBER_PATTERN 1
 #endif
 #if REMEMBER_PATTERN
 #include <FlashStorage.h>
