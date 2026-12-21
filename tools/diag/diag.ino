@@ -1,8 +1,11 @@
-// Diagnostic for the Feather M0 strip setup (flash lights/ again afterwards).
+// Diagnostic for the Feather M0 strip setup (flash the device firmware again afterwards).
+// Flash: ./flash.sh tools/diag
 // - Pin 12 (strip data) toggles high/low every 2s, as does the red LED, so a meter on
 //   pin 12 or the strip's DIN pad should alternate ~3.3V / 0V in step with the LED.
 // - Every 2s prints VBAT min/avg/max over ~thousands of samples: a connected battery
 //   gives a spread of a few mV; the charger hunting with no battery gives hundreds.
+
+#define LIGHTS_BOARD FEATHER_M0  // for flash.sh
 
 const int DATA_PIN = 12, LED = 13, VBAT_PIN = A7;
 

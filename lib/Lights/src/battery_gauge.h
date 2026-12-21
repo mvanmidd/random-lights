@@ -1,5 +1,6 @@
-// Battery fuel gauge support for the Adafruit Feather ESP32-S2/S3 (MAX17048 on newer boards,
-// LC709203F on older ones), plus a RAM history of readings and USB connection state.
+// Battery fuel gauge on the Adafruit Feather ESP32-S2/S3: MAX17048 on newer boards,
+// LC709203F on older ones. The gauge runs off the battery, so it's only found once a
+// battery is attached.
 //
 // The LC709203F is read with raw I2C rather than Adafruit's library: the library's
 // begin() makes a write the chip rejects, and on this ESP32 core every I2C transaction
@@ -8,18 +9,7 @@
 #pragma once
 
 #include <Wire.h>
-#include <USB.h>
 #include <Adafruit_MAX1704X.h>
-
-const int HISTORY_LEN = 720;  // 12 hours at one reading per minute
-
-struct Reading {
-  uint32_t seconds;  // since boot
-  float volts;
-  float percent;
-  float rate;  // %/hr, MAX17048 only (NAN otherwise)
-  bool usb;
-};
 
 enum Gauge { GAUGE_NONE, GAUGE_MAX17048, GAUGE_LC709203F };
 Gauge gauge = GAUGE_NONE;
@@ -91,16 +81,7 @@ bool lcBegin() {
   return true;
 }
 
-Reading history[HISTORY_LEN];
-int historyCount = 0;  // total recorded; ring index is historyCount % HISTORY_LEN
-
-// USB has no VBUS sense pin on this board; unplugging shows up as a bus suspend.
-volatile bool usbConnected = false;
-
-void onUsbEvent(void *, esp_event_base_t, int32_t id, void *) {
-  if (id == ARDUINO_USB_STARTED_EVENT || id == ARDUINO_USB_RESUME_EVENT) usbConnected = true;
-  if (id == ARDUINO_USB_STOPPED_EVENT || id == ARDUINO_USB_SUSPEND_EVENT) usbConnected = false;
-}
+// ---- Backend interface ----
 
 void enableI2CPower() {
   // GPIO 7 switches I2C power, with opposite polarity on different board revisions;
@@ -113,14 +94,9 @@ void enableI2CPower() {
   delay(10);
 }
 
-// Registers for USB events and powers the fuel gauge. Call before Serial.begin().
-void beginBattery() {
-  USB.onEvent(onUsbEvent);
-  usbConnected = (bool)USB;  // USB may already be up (CDC on boot) before events are hooked
+void beginBatteryBackend() {
   enableI2CPower();
 }
-
-void updateUsb() {}  // usbConnected is kept current by onUsbEvent
 
 // Called until a gauge is found: it only answers when a battery is attached.
 void detectGauge() {
@@ -134,10 +110,8 @@ void detectGauge() {
   }
 }
 
-bool readBattery(Reading &r) {
+bool readBatteryBackend(Reading &r) {
   if (gauge == GAUGE_NONE) detectGauge();
-  r.seconds = millis() / 1000;
-  r.usb = usbConnected;
   switch (gauge) {
     case GAUGE_MAX17048:
       r.volts = max17048.cellVoltage();
@@ -153,37 +127,9 @@ bool readBattery(Reading &r) {
       if (!lcRead(LC_REG_VOLTAGE, mv) || !lcRead(LC_REG_ITE, ite)) return false;
       r.volts = mv / 1000.0;
       r.percent = ite / 10.0;
-      r.rate = NAN;
       return true;
     }
     default:
       return false;
-  }
-}
-
-const char *batteryStatus(const Reading &r) {
-  if (isnan(r.rate)) return r.usb ? "on USB" : "on battery";  // LC709203F: no rate
-  return r.rate > 0.5 ? "charging" : r.rate < -0.5 ? "discharging" : "idle/full";
-}
-
-void printReading(const Reading &r) {
-  Serial.printf("t=%lus %.3fV %.1f%% ", (unsigned long)r.seconds, r.volts, r.percent);
-  if (!isnan(r.rate)) Serial.printf("%+.1f%%/hr ", r.rate);
-  Serial.printf("%s, usb %s\n", batteryStatus(r), r.usb ? "connected" : "disconnected");
-}
-
-void recordReading(const Reading &r) {
-  history[historyCount % HISTORY_LEN] = r;
-  historyCount++;
-}
-
-void printHistory() {
-  int n = min(historyCount, HISTORY_LEN);
-  Serial.printf("# %d readings\n", n);
-  Serial.println("seconds,volts,percent,rate_pct_per_hr,usb");
-  for (int i = historyCount - n; i < historyCount; i++) {
-    const Reading &r = history[i % HISTORY_LEN];
-    Serial.printf("%lu,%.3f,%.1f,%.1f,%d\n", (unsigned long)r.seconds, r.volts, r.percent,
-                  r.rate, r.usb);
   }
 }

@@ -1,0 +1,95 @@
+#!/bin/bash
+# Compile and upload a device's firmware.
+# Usage: ./flash.sh <device>        a folder in devices/, e.g. ./flash.sh m4-teddy-tree
+#        ./flash.sh <sketch_dir>    any other sketch, e.g. ./flash.sh tools/neotest
+# Env:   REMEMBER_PATTERN=0         build without remembering the chosen pattern
+#        WAIT_SECS=600              how long to wait for the board to appear (default 60)
+#        BOARD=FEATHER_M0           for a sketch without a `#define LIGHTS_BOARD` line
+#        COMPILE_ONLY=1             just build
+#
+# The board type comes from the sketch's `#define LIGHTS_BOARD` line (FEATHER_M0, FEATHER_M4,
+# FEATHER_ESP32S3). Only a board of that type is picked, by its USB IDs.
+#
+# Normal case: a sketch is running, and arduino-cli resets the board into its bootloader
+# itself (1200-baud touch). A board already in its bootloader is flashed directly:
+#   M0/M4: double-tap RESET (bootloader), flashed with bossac.
+#   ESP32-S3: hold BOOT and tap RESET (ROM bootloader), flashed with esptool.
+# If no board is found, it waits for one.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+ARG="${1:-}"
+if [ -z "$ARG" ]; then
+  echo "Usage: ./flash.sh <device>   (devices: $(ls devices | tr '\n' ' '))" >&2
+  exit 1
+fi
+if [ -d "devices/$ARG" ]; then SKETCH="devices/$ARG"; else SKETCH="${ARG%/}"; fi
+NAME="$(basename "$SKETCH")"
+INO="$SKETCH/$NAME.ino"
+[ -f "$INO" ] || { echo "No sketch at $INO" >&2; exit 1; }
+
+BOARD="${BOARD:-$(sed -n 's/^#define LIGHTS_BOARD[[:space:]]\{1,\}\([A-Z0-9_]*\).*/\1/p' "$INO" | head -1)}"
+case "$BOARD" in
+  FEATHER_M0)
+    FQBN="adafruit:samd:adafruit_feather_m0"; LABEL="Feather M0"
+    SKETCH_PIDS="0x800b"; BOOT_PIDS="0x000b 0x0015"; OFFSET=0x2000 ;;
+  FEATHER_M4)
+    FQBN="adafruit:samd:adafruit_feather_m4"; LABEL="Feather M4"
+    SKETCH_PIDS="0x8022 0x8026"; BOOT_PIDS="0x0022"; OFFSET=0x4000 ;;
+  FEATHER_ESP32S3)
+    FQBN="esp32:esp32:adafruit_feather_esp32s3_nopsram"; LABEL="Feather ESP32-S3"
+    SKETCH_PIDS="0x8113 0x8114"; BOOT_PIDS="" ;;  # ROM bootloader: Espressif VID, below
+  *)
+    echo "No known '#define LIGHTS_BOARD' in $INO (got '$BOARD'). Set BOARD=FEATHER_M0|FEATHER_M4|FEATHER_ESP32S3." >&2
+    exit 1 ;;
+esac
+BUILD="build/$NAME"
+WAIT_SECS="${WAIT_SECS:-60}"
+
+FLAGS=""
+[ -n "${REMEMBER_PATTERN:-}" ] && FLAGS="$FLAGS -DREMEMBER_PATTERN=$REMEMBER_PATTERN"
+echo "Building $SKETCH for $LABEL${FLAGS:+ with$FLAGS}"
+arduino-cli compile -b "$FQBN" --library lib/Lights --output-dir "$BUILD" \
+  --build-property "compiler.cpp.extra_flags=$FLAGS" "$SKETCH"
+[ -n "${COMPILE_ONLY:-}" ] && exit 0
+
+# Prints "<port> <mode>" for a board of this type, mode = sketch | boot | rom. Sketch and
+# bootloader modes match Adafruit's VID plus this board's PIDs, so another kind of
+# Feather is never picked. The ESP32-S3's ROM bootloader shows up as Espressif's generic
+# VID 0x303A (any ESP32 in that mode would match, so don't leave another one in it).
+find_board() {
+  arduino-cli board list --format json | SKETCH_PIDS="$SKETCH_PIDS" BOOT_PIDS="$BOOT_PIDS" \
+    ESP32="$([ "$BOARD" = FEATHER_ESP32S3 ] && echo 1 || true)" python3 -c '
+import json, os, sys
+sketch, boot = os.environ["SKETCH_PIDS"].split(), os.environ["BOOT_PIDS"].split()
+for p in json.load(sys.stdin).get("detected_ports", []):
+    props = p["port"].get("properties", {})
+    vid, pid = props.get("vid", "").lower(), props.get("pid", "").lower()
+    if vid == "0x239a" and pid in sketch: print(p["port"]["address"], "sketch"); break
+    if vid == "0x239a" and pid in boot: print(p["port"]["address"], "boot"); break
+    if vid == "0x303a" and os.environ["ESP32"]: print(p["port"]["address"], "rom"); break'
+}
+
+BOARD_PORT="$(find_board)"
+if [ -z "$BOARD_PORT" ]; then
+  echo ">>> No $LABEL found. Waiting ${WAIT_SECS}s: plug it in (or put it in its bootloader)."
+  for ((i = 0; i < WAIT_SECS; i++)); do BOARD_PORT="$(find_board)"; [ -n "$BOARD_PORT" ] && break; sleep 1; done
+  [ -n "$BOARD_PORT" ] || { echo "No board appeared." >&2; exit 1; }
+fi
+read -r PORT MODE <<< "$BOARD_PORT"
+
+case "$MODE" in
+  boot)
+    BOSSAC="$(ls -d "$HOME"/Library/Arduino15/packages/adafruit/tools/bossac/*/ | tail -1)bossac"
+    echo "Board in bootloader on $PORT, flashing with bossac..."
+    "$BOSSAC" --port="$(basename "$PORT")" -U -i --offset=$OFFSET -w -v "$BUILD/$NAME.ino.bin" -R ;;
+  rom)
+    ESPTOOL="$(ls -d "$HOME"/Library/Arduino15/packages/esp32/tools/esptool_py/*/ | tail -1)esptool"
+    echo "Board in ROM bootloader on $PORT, flashing with esptool..."
+    "$ESPTOOL" --chip esp32s3 -p "$PORT" --before no-reset --after hard-reset \
+      write-flash -z 0x0 "$BUILD/$NAME.ino.merged.bin"
+    echo "If the sketch doesn't start, press RESET." ;;
+  *)
+    echo "Board on $PORT, uploading via arduino-cli..."
+    arduino-cli upload -b "$FQBN" -p "$PORT" --input-dir "$BUILD" "$SKETCH" ;;
+esac

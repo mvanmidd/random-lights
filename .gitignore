@@ -1,5 +1,5 @@
 # Compiled sketches (arduino-cli output; rebuilt by each flash.sh)
 build/
-# Factory firmware dumps: not needed (see feather-esp32s3-ws2812b/README.md)
+# Factory firmware dumps: not needed (see docs/hardware-notes.md)
 backups/
 .DS_Store

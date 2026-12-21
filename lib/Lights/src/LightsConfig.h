@@ -1,0 +1,176 @@
+// Every setting a device sketch can #define before `#include <Lights.h>`, with its
+// default. Required: LIGHTS_BOARD, STRIP_DATA_PIN, STRIP_LEDS, STRIP_MILLIAMPS. Everything else is
+// optional. A pin set to PIN_NONE (or left undefined, for the optional ones) isn't used.
+
+#pragma once
+
+#define PIN_NONE -1
+
+// ---- Board ----
+// LIGHTS_BOARD also tells ../../../flash.sh which compiler target and upload method to use
+// (it reads the `#define LIGHTS_BOARD` line from the device sketch).
+#define FEATHER_M0 1       // Adafruit Feather M0 (Basic Proto etc.), SAMD21
+#define FEATHER_M4 2       // Adafruit Feather M4 Express, SAMD51
+#define FEATHER_ESP32S3 3  // Adafruit Feather ESP32-S3 (No PSRAM)
+
+#ifndef LIGHTS_BOARD
+#error "Set LIGHTS_BOARD in the device sketch: FEATHER_M0, FEATHER_M4 or FEATHER_ESP32S3"
+#elif LIGHTS_BOARD == FEATHER_M0
+#ifndef ADAFRUIT_FEATHER_M0
+#error "LIGHTS_BOARD is FEATHER_M0, but this build targets a different board"
+#endif
+#define LIGHTS_BOARD_NAME "Feather M0"
+#elif LIGHTS_BOARD == FEATHER_M4
+#ifndef ADAFRUIT_FEATHER_M4_EXPRESS
+#error "LIGHTS_BOARD is FEATHER_M4, but this build targets a different board"
+#endif
+#define LIGHTS_BOARD_NAME "Feather M4 Express"
+#elif LIGHTS_BOARD == FEATHER_ESP32S3
+#ifndef ARDUINO_ADAFRUIT_FEATHER_ESP32S3_NOPSRAM
+#error "LIGHTS_BOARD is FEATHER_ESP32S3, but this build targets a different board"
+#endif
+#define LIGHTS_BOARD_NAME "Feather ESP32-S3"
+#else
+#error "Unknown LIGHTS_BOARD"
+#endif
+
+#ifndef DEVICE_NAME
+#define DEVICE_NAME "(unnamed)"  // shown at boot and by '?'; match inventory.md
+#endif
+
+// ---- Strip ----
+#ifndef STRIP_DATA_PIN
+#error "Set STRIP_DATA_PIN (the strip's data pin, by silkscreen number)"
+#endif
+#ifndef STRIP_LEDS
+#error "Set STRIP_LEDS (how many LEDs the strip has; a calibrated count replaces it, see below)"
+#endif
+#ifndef STRIP_MAX_LEDS
+#define STRIP_MAX_LEDS 300  // longest strip calibration can measure (sets the LED buffer size)
+#endif
+#ifndef STRIP_MILLIAMPS
+#error "Set STRIP_MILLIAMPS (the strip's current budget; LEDs dim to stay under it)"
+#endif
+#ifndef STRIP_COLOR_ORDER
+#define STRIP_COLOR_ORDER NEO_GRB  // Adafruit_NeoPixel color order (WS2812B: GRB)
+#endif
+#ifndef STRIP_BRIGHTNESS
+#define STRIP_BRIGHTNESS 64  // dense patterns; STRIP_MILLIAMPS may dim them further
+#endif
+#ifndef STRIP_SPARSE_BRIGHTNESS
+#define STRIP_SPARSE_BRIGHTNESS 255  // mostly-dark patterns (trains): as bright as the budget allows
+#endif
+#ifndef STRIP_LEDS_PER_WRAP
+#define STRIP_LEDS_PER_WRAP 10  // strip spiralled around a cylinder: LEDs per turn (bar patterns)
+#endif
+
+// ---- Patterns ----
+#ifndef XMAS_CYCLE_MS
+#define XMAS_CYCLE_MS 30000  // time per pattern when rotating the Christmas set (the default)
+#endif
+#ifndef CYCLE_MS
+#define CYCLE_MS 10000  // time per pattern when cycling all patterns ('a')
+#endif
+#ifndef REMEMBER_PATTERN
+#define REMEMBER_PATTERN 1  // 1 = restore the last pattern chosen (button/serial) at power-up
+#endif
+#ifndef SAVE_DELAY_MS
+#define SAVE_DELAY_MS 5000  // save a choice once it's this old (one flash write per burst of taps)
+#endif
+
+// ---- Buttons ----
+// Each button is wired from its pin to 3V (BUTTON_TO_3V, internal pull-down: pressed =
+// HIGH) or to GND (BUTTON_TO_GND, internal pull-up: pressed = LOW). No resistor needed.
+// Never make a button pin an OUTPUT: a press would short it to the rail.
+#ifndef NEXT_BUTTON_PIN
+#define NEXT_BUTTON_PIN PIN_NONE  // short press = next pattern
+#endif
+#ifndef PREV_BUTTON_PIN
+#define PREV_BUTTON_PIN PIN_NONE  // short press = previous pattern
+#endif
+// Either button: hold BUTTON_LONG_PRESS_MS and release = resume rotating; hold
+// CALIBRATE_HOLD_MS = calibrate the LED count (see calibrate.h).
+#define BUTTON_TO_3V 0
+#define BUTTON_TO_GND 1
+#ifndef BUTTON_WIRING
+#define BUTTON_WIRING BUTTON_TO_3V
+#endif
+#ifndef BUTTON_DEBOUNCE_MS
+#define BUTTON_DEBOUNCE_MS 30
+#endif
+#ifndef BUTTON_LONG_PRESS_MS
+#define BUTTON_LONG_PRESS_MS 1000
+#endif
+#ifndef CALIBRATE_HOLD_MS
+#define CALIBRATE_HOLD_MS 3000  // 0 = no calibration from the buttons (serial 'k' still works)
+#endif
+
+// ---- Status LED ----
+// Blinks the battery level every 3s: 3 blinks > 60%, 2 > 25%, 1 below (inverted on USB).
+#ifndef STATUS_LED_PIN
+#define STATUS_LED_PIN 13  // the red LED on all of these Feathers
+#endif
+
+// ---- Battery ----
+#define BATTERY_NONE 0
+#define BATTERY_VBAT 1   // VBAT through the board's /2 divider into BATTERY_VBAT_PIN (M0, M4)
+#define BATTERY_GAUGE 2  // LC709203F or MAX17048 fuel gauge on I2C (ESP32-S3)
+#ifndef BATTERY_MONITOR
+#if LIGHTS_BOARD == FEATHER_ESP32S3
+#define BATTERY_MONITOR BATTERY_GAUGE
+#else
+#define BATTERY_MONITOR BATTERY_VBAT
+#endif
+#endif
+#ifndef BATTERY_VBAT_PIN
+#if LIGHTS_BOARD == FEATHER_M0
+#define BATTERY_VBAT_PIN A7  // shares the pad with digital pin 9: keep pin 9 free
+#elif LIGHTS_BOARD == FEATHER_M4
+#define BATTERY_VBAT_PIN A6  // internal, no header pin
+#endif
+#endif
+#if BATTERY_MONITOR == BATTERY_GAUGE && !defined(ARDUINO_ARCH_ESP32)
+#error "BATTERY_GAUGE is only supported on the ESP32 Feathers"
+#endif
+
+// Low-battery cutoff: on battery (not USB), LOW_READINGS_TO_CUTOFF readings in a row
+// below LOW_BATTERY_V turn the strip off until it recovers above RESUME_BATTERY_V.
+// Turn it off (0) when the strip has its own supply rather than running from the battery.
+#ifndef STRIP_BATTERY_CUTOFF
+#define STRIP_BATTERY_CUTOFF 1
+#endif
+#ifndef LOW_BATTERY_V
+#define LOW_BATTERY_V 3.5
+#endif
+#ifndef RESUME_BATTERY_V
+#define RESUME_BATTERY_V 3.6
+#endif
+#ifndef LOW_READINGS_TO_CUTOFF
+#define LOW_READINGS_TO_CUTOFF 3  // ignore brief sag under heavy LED load
+#endif
+#ifndef SAMPLE_MS
+#define SAMPLE_MS 10000  // battery reading interval
+#endif
+#ifndef LOG_MS
+#define LOG_MS 60000  // battery history interval (12 hours kept in RAM)
+#endif
+
+#ifndef SERIAL_BAUD
+#define SERIAL_BAUD 115200
+#endif
+
+// ---- Checks ----
+static_assert(STRIP_LEDS >= 1 && STRIP_LEDS <= STRIP_MAX_LEDS, "STRIP_LEDS must be 1..STRIP_MAX_LEDS");
+static_assert(STRIP_MAX_LEDS <= 1000, "STRIP_MAX_LEDS above 1000 is probably a typo");
+static_assert(CALIBRATE_HOLD_MS == 0 || CALIBRATE_HOLD_MS > BUTTON_LONG_PRESS_MS,
+              "CALIBRATE_HOLD_MS must be longer than BUTTON_LONG_PRESS_MS");
+static_assert(NEXT_BUTTON_PIN == PIN_NONE || NEXT_BUTTON_PIN != STRIP_DATA_PIN, "NEXT_BUTTON_PIN is the strip's STRIP_DATA_PIN");
+static_assert(PREV_BUTTON_PIN == PIN_NONE || (PREV_BUTTON_PIN != STRIP_DATA_PIN && PREV_BUTTON_PIN != NEXT_BUTTON_PIN),
+              "PREV_BUTTON_PIN clashes with STRIP_DATA_PIN or NEXT_BUTTON_PIN");
+static_assert(STATUS_LED_PIN == PIN_NONE ||
+                  (STATUS_LED_PIN != STRIP_DATA_PIN && STATUS_LED_PIN != NEXT_BUTTON_PIN && STATUS_LED_PIN != PREV_BUTTON_PIN),
+              "STATUS_LED_PIN clashes with another pin");
+#if LIGHTS_BOARD == FEATHER_M0 && BATTERY_MONITOR == BATTERY_VBAT
+static_assert(STRIP_DATA_PIN != 9 && NEXT_BUTTON_PIN != 9 && PREV_BUTTON_PIN != 9 && STATUS_LED_PIN != 9,
+              "Pin 9 is the M0's battery sense input (A7)");
+#endif
