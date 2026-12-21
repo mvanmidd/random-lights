@@ -8,12 +8,12 @@
 #        COMPILE_ONLY=1             just build
 #
 # The board type comes from the sketch's `#define LIGHTS_BOARD` line (FEATHER_M0, FEATHER_M4,
-# FEATHER_ESP32S3). Only a board of that type is picked, by its USB IDs.
+# FEATHER_ESP32S2, FEATHER_ESP32S3). Only a board of that type is picked, by its USB IDs.
 #
 # Normal case: a sketch is running, and arduino-cli resets the board into its bootloader
 # itself (1200-baud touch). A board already in its bootloader is flashed directly:
 #   M0/M4: double-tap RESET (bootloader), flashed with bossac.
-#   ESP32-S3: hold BOOT and tap RESET (ROM bootloader), flashed with esptool.
+#   ESP32-S2/S3: hold BOOT and tap RESET (ROM bootloader), flashed with esptool.
 # If no board is found, it waits for one.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -29,6 +29,7 @@ INO="$SKETCH/$NAME.ino"
 [ -f "$INO" ] || { echo "No sketch at $INO" >&2; exit 1; }
 
 BOARD="${BOARD:-$(sed -n 's/^#define LIGHTS_BOARD[[:space:]]\{1,\}\([A-Z0-9_]*\).*/\1/p' "$INO" | head -1)}"
+CHIP=""  # esptool chip name, ESP32 boards only
 case "$BOARD" in
   FEATHER_M0)
     FQBN="adafruit:samd:adafruit_feather_m0"; LABEL="Feather M0"
@@ -38,9 +39,12 @@ case "$BOARD" in
     SKETCH_PIDS="0x8022 0x8026"; BOOT_PIDS="0x0022"; OFFSET=0x4000 ;;
   FEATHER_ESP32S3)
     FQBN="esp32:esp32:adafruit_feather_esp32s3_nopsram"; LABEL="Feather ESP32-S3"
-    SKETCH_PIDS="0x8113 0x8114"; BOOT_PIDS="" ;;  # ROM bootloader: Espressif VID, below
+    SKETCH_PIDS="0x8113 0x8114"; BOOT_PIDS=""; CHIP=esp32s3 ;;  # ROM bootloader: Espressif VID, below
+  FEATHER_ESP32S2)
+    FQBN="esp32:esp32:adafruit_feather_esp32s2"; LABEL="Feather ESP32-S2"
+    SKETCH_PIDS="0x80eb 0x80ec"; BOOT_PIDS=""; CHIP=esp32s2 ;;  # likewise
   *)
-    echo "No known '#define LIGHTS_BOARD' in $INO (got '$BOARD'). Set BOARD=FEATHER_M0|FEATHER_M4|FEATHER_ESP32S3." >&2
+    echo "No known '#define LIGHTS_BOARD' in $INO (got '$BOARD'). Set BOARD=FEATHER_M0|FEATHER_M4|FEATHER_ESP32S2|FEATHER_ESP32S3." >&2
     exit 1 ;;
 esac
 BUILD="build/$NAME"
@@ -55,11 +59,11 @@ arduino-cli compile -b "$FQBN" --library lib/Lights --output-dir "$BUILD" \
 
 # Prints "<port> <mode>" for a board of this type, mode = sketch | boot | rom. Sketch and
 # bootloader modes match Adafruit's VID plus this board's PIDs, so another kind of
-# Feather is never picked. The ESP32-S3's ROM bootloader shows up as Espressif's generic
+# Feather is never picked. An ESP32's ROM bootloader shows up as Espressif's generic
 # VID 0x303A (any ESP32 in that mode would match, so don't leave another one in it).
 find_board() {
   arduino-cli board list --format json | SKETCH_PIDS="$SKETCH_PIDS" BOOT_PIDS="$BOOT_PIDS" \
-    ESP32="$([ "$BOARD" = FEATHER_ESP32S3 ] && echo 1 || true)" python3 -c '
+    ESP32="${CHIP:+1}" python3 -c '
 import json, os, sys
 sketch, boot = os.environ["SKETCH_PIDS"].split(), os.environ["BOOT_PIDS"].split()
 for p in json.load(sys.stdin).get("detected_ports", []):
@@ -86,7 +90,7 @@ case "$MODE" in
   rom)
     ESPTOOL="$(ls -d "$HOME"/Library/Arduino15/packages/esp32/tools/esptool_py/*/ | tail -1)esptool"
     echo "Board in ROM bootloader on $PORT, flashing with esptool..."
-    "$ESPTOOL" --chip esp32s3 -p "$PORT" --before no-reset --after hard-reset \
+    "$ESPTOOL" --chip "$CHIP" -p "$PORT" --before no-reset --after hard-reset \
       write-flash -z 0x0 "$BUILD/$NAME.ino.merged.bin"
     echo "If the sketch doesn't start, press RESET." ;;
   *)

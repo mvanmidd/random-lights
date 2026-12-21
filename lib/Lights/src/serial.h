@@ -16,6 +16,17 @@ void printPin(const char *label, int pin) {
   else Serial.print(pin);
 }
 
+// Prints the strip's color order (e.g. ", GRB") from Adafruit_NeoPixel's encoding: the
+// byte position of red, green and blue in bits 5-4, 3-2 and 1-0.
+void printColorOrder() {
+  char order[4] = "???";
+  order[(STRIP_COLOR_ORDER >> 4) & 3] = 'R';
+  order[(STRIP_COLOR_ORDER >> 2) & 3] = 'G';
+  order[STRIP_COLOR_ORDER & 3] = 'B';
+  Serial.print(", ");
+  Serial.print(order);
+}
+
 void printStatus() {
   Serial.print(DEVICE_NAME " (" LIGHTS_BOARD_NAME "): ");
   Serial.print(numLeds);
@@ -25,6 +36,7 @@ void printStatus() {
   printPin(", data pin ", STRIP_DATA_PIN);
   printPin(", button pin ", NEXT_BUTTON_PIN);
   if (PREV_BUTTON_PIN != PIN_NONE) printPin(", prev button pin ", PREV_BUTTON_PIN);
+  printColorOrder();
   Serial.println();
   Serial.print("pattern ");
   Serial.print(current);

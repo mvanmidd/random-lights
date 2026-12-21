@@ -4,11 +4,12 @@
 
 - **Strip output goes through Adafruit NeoPixel, not FastLED.** FastLED is used only
   for colors and pattern math. FastLED 3.10.9's output left the M0's strip dark (see
-  below); NeoPixel works on all three boards. Don't switch to `FastLED.show()` without
+  below); NeoPixel works on all of these boards. Don't switch to `FastLED.show()` without
   testing on hardware.
 - **3.3V data into a 5V-powered strip is marginal.** Fine with the strip on BAT
-  (~3.7–4.2V, as on the M0). On a 5V supply (M4, ESP32-S3), if animations glitch, add a
-  ~330Ω series resistor on the data line or a level shifter (e.g. 74AHCT125).
+  (~3.7–4.2V, as on the M0). On a 5V supply (M4, ESP32-S3, s2-black-white), if
+  animations glitch, add a ~330Ω series resistor on the data line or a level shifter
+  (e.g. 74AHCT125), or a sacrificial pixel near the board (as on s2-black-white).
 - **Firmware backups: not needed.** The firmware these boards shipped with doesn't
   matter, so there's no need to back up before flashing. (`backups/`, untracked, only
   has the ESP32-S2's original.)
@@ -70,3 +71,28 @@ What we learned bringing it up (2026-12-10):
 - Saved settings live in NVS, which survives reflashing (unlike the SAMD boards).
 - USB state comes from the USB core's events; `beginUsb()` runs before `Serial.begin()`
   to catch them.
+
+## Feather ESP32-S2 (`s2-black-white`)
+
+| Thing | Value |
+|---|---|
+| Board target (FQBN) | `esp32:esp32:adafruit_feather_esp32s2` |
+| USB IDs | Sketch: Adafruit `239A`, PID `80EB`/`80EC` (UF2 bootloader `00EB`). ROM bootloader: Espressif `303A` |
+| Strip | Data on pin 12 (GPIO12); 5A wall adapter. Adafruit 6026 pebble strand: **BGR** color order (`STRIP_COLOR_ORDER NEO_BGR`), behind a GRB sacrificial pixel on the board |
+| Battery | Fuel gauge, same code as the ESP32-S3. This board has a MAX17048 at 0x36 (the original S2 in `feather-esp32s2-ws2812b/` has an LC709203F at 0x0B). Low-battery cutoff off: no battery in use |
+| Bootloader | Hold BOOT, tap RESET, release BOOT; `flash.sh` flashes the merged image with esptool |
+
+- Same platform code as the ESP32-S3 (`platform_esp32.h`): NVS settings survive
+  reflashing, and USB state comes from the USB core's events.
+- **The MAX17048 answers without a battery.** It runs off VBAT, which the charger holds
+  at ~4.2V when no battery is attached, so readings appear but the % and rate mean nothing.
+- **Fuel gauge check (2026-12-20):** the STEMMA QT connector was removed and one of its pads
+  tore off. Afterwards the gauge still read correctly: VERSION `0x0012`, CONFIG `0x971C`
+  (default), a write/readback OK, and 200 VCELL reads with no failures at a steady 4.226V
+  (charger output, no battery). A chip with a broken ground connection would read low or
+  erratically, or not answer at all.
+- **Color order (2026-12-21):** this strand isn't GRB, and the product page doesn't say
+  what it is. `tools/colororder` sends pure R, G, B in GRB order. The sacrificial pixel
+  showed the true color, and the strand showed G→blue, R→green, B→red, so its bytes are
+  B, G, R. (It first looked like a red/blue swap; the controlled test showed all three
+  had moved.) With BGR set, the sacrificial pixel shows wrong colors, which is harmless.

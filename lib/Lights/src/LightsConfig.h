@@ -12,9 +12,10 @@
 #define FEATHER_M0 1       // Adafruit Feather M0 (Basic Proto etc.), SAMD21
 #define FEATHER_M4 2       // Adafruit Feather M4 Express, SAMD51
 #define FEATHER_ESP32S3 3  // Adafruit Feather ESP32-S3 (No PSRAM)
+#define FEATHER_ESP32S2 4  // Adafruit Feather ESP32-S2
 
 #ifndef LIGHTS_BOARD
-#error "Set LIGHTS_BOARD in the device sketch: FEATHER_M0, FEATHER_M4 or FEATHER_ESP32S3"
+#error "Set LIGHTS_BOARD in the device sketch: FEATHER_M0, FEATHER_M4, FEATHER_ESP32S2 or FEATHER_ESP32S3"
 #elif LIGHTS_BOARD == FEATHER_M0
 #ifndef ADAFRUIT_FEATHER_M0
 #error "LIGHTS_BOARD is FEATHER_M0, but this build targets a different board"
@@ -30,6 +31,11 @@
 #error "LIGHTS_BOARD is FEATHER_ESP32S3, but this build targets a different board"
 #endif
 #define LIGHTS_BOARD_NAME "Feather ESP32-S3"
+#elif LIGHTS_BOARD == FEATHER_ESP32S2
+#ifndef ARDUINO_ADAFRUIT_FEATHER_ESP32S2
+#error "LIGHTS_BOARD is FEATHER_ESP32S2, but this build targets a different board"
+#endif
+#define LIGHTS_BOARD_NAME "Feather ESP32-S2"
 #else
 #error "Unknown LIGHTS_BOARD"
 #endif
@@ -52,8 +58,8 @@
 #error "Set STRIP_MILLIAMPS (the strip's current budget; LEDs dim to stay under it)"
 #endif
 #ifndef STRIP_COLOR_ORDER
-#define STRIP_COLOR_ORDER NEO_GRB  // Adafruit_NeoPixel color order (WS2812B: GRB)
-#endif
+#define STRIP_COLOR_ORDER NEO_GRB  // Adafruit_NeoPixel color order (WS2812B: GRB).
+#endif                             // If colors come out wrong, find the order with tools/colororder
 #ifndef STRIP_BRIGHTNESS
 #define STRIP_BRIGHTNESS 64  // dense patterns; STRIP_MILLIAMPS may dim them further
 #endif
@@ -114,9 +120,9 @@
 // ---- Battery ----
 #define BATTERY_NONE 0
 #define BATTERY_VBAT 1   // VBAT through the board's /2 divider into BATTERY_VBAT_PIN (M0, M4)
-#define BATTERY_GAUGE 2  // LC709203F or MAX17048 fuel gauge on I2C (ESP32-S3)
+#define BATTERY_GAUGE 2  // LC709203F or MAX17048 fuel gauge on I2C (ESP32-S2, ESP32-S3)
 #ifndef BATTERY_MONITOR
-#if LIGHTS_BOARD == FEATHER_ESP32S3
+#if LIGHTS_BOARD == FEATHER_ESP32S3 || LIGHTS_BOARD == FEATHER_ESP32S2
 #define BATTERY_MONITOR BATTERY_GAUGE
 #else
 #define BATTERY_MONITOR BATTERY_VBAT

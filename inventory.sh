@@ -27,7 +27,7 @@ for line in open("inventory.md"):
     if row.get("Serial", "?") not in ("", "?"):
         rows[row["Serial"].lower()] = row
 
-BOOTLOADER_PIDS = {"0x000b", "0x0015", "0x0022", "0x0113"}  # M0, M4, ESP32-S3 UF2
+BOOTLOADER_PIDS = {"0x000b", "0x0015", "0x0022", "0x0113", "0x00eb"}  # M0, M4, ESP32-S3/S2 UF2
 found = 0
 for p in json.load(sys.stdin).get("detected_ports", []):
     props = p["port"].get("properties", {})

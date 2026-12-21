@@ -1,4 +1,4 @@
-// ESP32-S3 Feather: USB connection state, saved settings, reboot.
+// ESP32-S2 and ESP32-S3 Feathers (native USB): USB connection state, saved settings, reboot.
 
 #pragma once
 

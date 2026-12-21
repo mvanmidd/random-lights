@@ -15,7 +15,7 @@ the last chosen pattern across power-downs.
 | `flash.sh` | Compile + upload: `./flash.sh <name>` |
 | `monitor.sh`, `send.sh` | Read serial; send a serial command |
 | `inventory.md`, `inventory.sh` | Which physical board is which (by USB serial number) |
-| `tools/` | Debugging sketches (`diag/`: pin 12 + VBAT check on the M0; `neotest/`: NeoPixel-only strip test) |
+| `tools/` | Debugging sketches (`diag/`: pin 12 + VBAT check on the M0; `neotest/`: NeoPixel-only strip test; `colororder/`: find a strip's color order) |
 | `docs/hardware-notes.md` | Per-board notes and what we learned bringing them up |
 | `feather-esp32s2-ws2812b/` | The original ESP32-S2 project (separate, older code; its own scripts) |
 
@@ -24,6 +24,7 @@ the last chosen pattern across power-downs.
 | `m4-teddy-tree` | Feather M4 Express | 130 LEDs, 5A wall adapter, button on pin 6; in a kid's room |
 | `m0` | Feather M0 Basic Proto | 100 LEDs, 1A, battery box (2000mAh), button on pin 6 |
 | `esp32s3-christmas` | Feather ESP32-S3 (No PSRAM) | 140 LEDs, 4A dedicated 5V supply, battery attached |
+| `s2-black-white` | Feather ESP32-S2 | 100 LEDs, 5A wall adapter, button on pin 6, no battery |
 
 One-time setup: `brew install arduino-cli`, then install the cores (`adafruit:samd`,
 `esp32:esp32`) and libraries (FastLED, Adafruit NeoPixel, Adafruit MAX1704X,
@@ -48,7 +49,7 @@ COMPILE_ONLY=1 ./flash.sh m0        # just build
 
 `flash.sh` reads the board type from the device sketch and only picks a connected board
 of that type. If the board isn't on USB or a sketch crashed it, put it in its bootloader
-and run `flash.sh` again: on the M0/M4 double-tap RESET; on the ESP32-S3 hold BOOT, tap
+and run `flash.sh` again: on the M0/M4 double-tap RESET; on the ESP32-S2/S3 hold BOOT, tap
 RESET, release BOOT. `WAIT_SECS=600 ./flash.sh ...` waits longer for you to plug it in.
 `monitor.sh`/`send.sh` use the first USB serial port; with several boards plugged in, set
 `PORT=/dev/cu.usbmodemXXXX`.
@@ -76,19 +77,19 @@ Every setting, with its default, is in `lib/Lights/src/LightsConfig.h`. The main
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `LIGHTS_BOARD` | required | `FEATHER_M0`, `FEATHER_M4` or `FEATHER_ESP32S3`. Also picks the compiler target and upload method in `flash.sh`; a mismatch is a compile error |
+| `LIGHTS_BOARD` | required | `FEATHER_M0`, `FEATHER_M4`, `FEATHER_ESP32S2` or `FEATHER_ESP32S3`. Also picks the compiler target and upload method in `flash.sh`; a mismatch is a compile error |
 | `STRIP_DATA_PIN` | required | Strip data pin (silkscreen number) |
 | `STRIP_LEDS` | required | Number of LEDs, until calibrated (see below) |
 | `STRIP_MAX_LEDS` | 300 | Longest strip calibration can measure (sets the buffer size) |
 | `STRIP_MILLIAMPS` | required | Current budget; LEDs dim automatically to stay under it |
 | `STRIP_BRIGHTNESS` / `STRIP_SPARSE_BRIGHTNESS` | 64 / 255 | Brightness for dense patterns / mostly-dark ones (trains) |
-| `STRIP_COLOR_ORDER` | `NEO_GRB` | NeoPixel color order |
+| `STRIP_COLOR_ORDER` | `NEO_GRB` | NeoPixel color order, e.g. `NEO_BGR`. If colors are wrong, flash `tools/colororder` to find it |
 | `NEXT_BUTTON_PIN` | none | Button: short press = next pattern (see Buttons) |
 | `PREV_BUTTON_PIN` | none | Optional second button: short press = previous pattern |
 | `CALIBRATE_HOLD_MS` | 3000 | Hold a button this long to calibrate the LED count; 0 = off |
 | `BUTTON_WIRING` | `BUTTON_TO_3V` | Buttons wired to 3V (internal pull-down) or `BUTTON_TO_GND` (pull-up). No resistor needed either way |
 | `STATUS_LED_PIN` | 13 | Battery-level blinks; `PIN_NONE` to disable |
-| `BATTERY_MONITOR` | by board | `BATTERY_VBAT` (M0/M4: VBAT divider on `BATTERY_VBAT_PIN`), `BATTERY_GAUGE` (ESP32-S3 fuel gauge), `BATTERY_NONE` |
+| `BATTERY_MONITOR` | by board | `BATTERY_VBAT` (M0/M4: VBAT divider on `BATTERY_VBAT_PIN`), `BATTERY_GAUGE` (ESP32-S2/S3 fuel gauge), `BATTERY_NONE` |
 | `STRIP_BATTERY_CUTOFF` | 1 | Turn the strip off when the battery runs low (only if the strip runs from the battery) |
 | `REMEMBER_PATTERN` | 1 | Restore the last chosen pattern at power-up (`REMEMBER_PATTERN=0 ./flash.sh` overrides) |
 | `XMAS_CYCLE_MS` | 30000 | Time per pattern in the Christmas rotation |
@@ -135,7 +136,7 @@ so calibrate again.
 
 `./send.sh '?'` shows the count and whether it's calibrated. **Flashing new firmware
 forgets it**, and so does `./send.sh l`. On the M0/M4, the storage is part of the
-program image, so every upload clears it. The ESP32-S3 stores it with a firmware ID and
+program image, so every upload clears it. The ESP32-S2/S3 store it with a firmware ID and
 ignores it once the firmware changes. Over serial, `k` starts calibration and `p` acts as
 a press, for a board without a button.
 
@@ -175,15 +176,16 @@ one flash write; it skips the write if nothing changed.
 
 - M0/M4: stored in the chip's program flash (FlashStorage). **Reflashing clears it.**
   The calibrated LED count is stored the same way, separately.
-- ESP32-S3: stored in NVS (Preferences), which survives reflashing.
+- ESP32-S2/S3: stored in NVS (Preferences), which survives reflashing.
 
 ## Battery
 
 - M0/M4: no fuel gauge; charge % is estimated from the VBAT voltage with a typical LiPo
   curve (reads low under LED load, near 100% while charging). USB connected = the host's
   1ms USB frames are arriving (a sleeping host looks "unplugged").
-- ESP32-S3: onboard fuel gauge (LC709203F or MAX17048), only found with a battery
-  attached. USB state from the USB core's mount/suspend events.
+- ESP32-S2/S3: onboard fuel gauge (LC709203F or MAX17048). The LC709203F is only found
+  with a battery attached; the MAX17048 also answers without one, reading the charger's
+  output (~4.2V, meaningless %). USB state from the USB core's mount/suspend events.
 - Red LED every 3s: 3 blinks > 60%, 2 > 25%, 1 below. On USB it's inverted.
 - Serial output is skipped while off USB (writes would stall). Readings are logged to
   RAM once a minute (12 hours): run `./send.sh h` **before reflashing** after a battery
