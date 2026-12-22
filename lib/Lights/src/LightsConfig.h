@@ -13,9 +13,10 @@
 #define FEATHER_M4 2       // Adafruit Feather M4 Express, SAMD51
 #define FEATHER_ESP32S3 3  // Adafruit Feather ESP32-S3 (No PSRAM)
 #define FEATHER_ESP32S2 4  // Adafruit Feather ESP32-S2
+#define FEATHER_RP2040 5   // Adafruit Feather RP2040 (arduino-pico core)
 
 #ifndef LIGHTS_BOARD
-#error "Set LIGHTS_BOARD in the device sketch: FEATHER_M0, FEATHER_M4, FEATHER_ESP32S2 or FEATHER_ESP32S3"
+#error "Set LIGHTS_BOARD in the device sketch: FEATHER_M0, FEATHER_M4, FEATHER_ESP32S2, FEATHER_ESP32S3 or FEATHER_RP2040"
 #elif LIGHTS_BOARD == FEATHER_M0
 #ifndef ADAFRUIT_FEATHER_M0
 #error "LIGHTS_BOARD is FEATHER_M0, but this build targets a different board"
@@ -36,6 +37,11 @@
 #error "LIGHTS_BOARD is FEATHER_ESP32S2, but this build targets a different board"
 #endif
 #define LIGHTS_BOARD_NAME "Feather ESP32-S2"
+#elif LIGHTS_BOARD == FEATHER_RP2040
+#ifndef ARDUINO_ADAFRUIT_FEATHER_RP2040
+#error "LIGHTS_BOARD is FEATHER_RP2040, but this build targets a different board"
+#endif
+#define LIGHTS_BOARD_NAME "Feather RP2040"
 #else
 #error "Unknown LIGHTS_BOARD"
 #endif
@@ -76,7 +82,8 @@
 #define PATTERNS_ORIGINAL 0  // the 10 original patterns
 #define PATTERNS_XMAS 1      // Christmas patterns for a strip or string
 #define PATTERNS_RINGS 2     // Christmas patterns for rings (STRIP_RING_LEDS each)
-#define PATTERN_SET_COUNT 3
+#define PATTERNS_MATRIX 3    // Christmas patterns for a grid (MATRIX_WIDTH x MATRIX_HEIGHT)
+#define PATTERN_SET_COUNT 4
 #ifndef STRIP_PATTERN_SET
 #define STRIP_PATTERN_SET PATTERNS_XMAS
 #endif
@@ -87,6 +94,27 @@
 #define STRIP_RING_START 0  // LEDs before the first ring, e.g. 1 for a sacrificial pixel. Ring
                             // patterns light them with the rings' average color, so they show
                             // the board is running even with the rings unplugged.
+#endif
+
+// Matrix patterns: for a grid of LEDs in rows, such as the NeoPixel FeatherWing (8 x 4).
+// One layout for every strip on PATTERNS_MATRIX. LED 0 is the start of the first row;
+// each row runs the same way (MATRIX_SERPENTINE 0) or every other row runs back
+// (MATRIX_SERPENTINE 1). MATRIX_ROTATION turns the picture clockwise in 90-degree steps,
+// to set which edge is "up" for snowfall, fire and text: 0 = LED 0's row at the top.
+#ifndef MATRIX_WIDTH
+#define MATRIX_WIDTH 8  // LEDs per row, as wired
+#endif
+#ifndef MATRIX_HEIGHT
+#define MATRIX_HEIGHT 4  // rows
+#endif
+#ifndef MATRIX_SERPENTINE
+#define MATRIX_SERPENTINE 0
+#endif
+#ifndef MATRIX_ROTATION
+#define MATRIX_ROTATION 0  // 0, 90, 180 or 270
+#endif
+#ifndef MATRIX_TEXT
+#define MATRIX_TEXT "MERRY CHRISTMAS"  // the scrolling text pattern (letters A-Z, space, !, heart: ~)
 #endif
 
 // ---- More strips ----
@@ -239,6 +267,8 @@
 #ifndef BATTERY_MONITOR
 #if LIGHTS_BOARD == FEATHER_ESP32S3 || LIGHTS_BOARD == FEATHER_ESP32S2
 #define BATTERY_MONITOR BATTERY_GAUGE
+#elif LIGHTS_BOARD == FEATHER_RP2040
+#define BATTERY_MONITOR BATTERY_NONE  // the Feather RP2040 has no VBAT sense pin
 #else
 #define BATTERY_MONITOR BATTERY_VBAT
 #endif
@@ -292,6 +322,10 @@ static_assert(STRIP3_LEDS >= 1 && STRIP3_LEDS <= STRIP_MAX_LEDS, "STRIP3_LEDS mu
 static_assert(STRIP4_LEDS >= 1 && STRIP4_LEDS <= STRIP_MAX_LEDS, "STRIP4_LEDS must be 1..STRIP_MAX_LEDS");
 #endif
 static_assert(STRIP_MAX_LEDS <= 1000, "STRIP_MAX_LEDS above 1000 is probably a typo");
+static_assert(MATRIX_WIDTH >= 1 && MATRIX_HEIGHT >= 1 && MATRIX_WIDTH * MATRIX_HEIGHT <= STRIP_MAX_LEDS,
+              "MATRIX_WIDTH x MATRIX_HEIGHT must fit in STRIP_MAX_LEDS");
+static_assert(MATRIX_ROTATION == 0 || MATRIX_ROTATION == 90 || MATRIX_ROTATION == 180 || MATRIX_ROTATION == 270,
+              "MATRIX_ROTATION must be 0, 90, 180 or 270");
 static_assert(STRIP_PATTERN_SET >= 0 && STRIP_PATTERN_SET < PATTERN_SET_COUNT, "STRIP_PATTERN_SET: use a PATTERNS_ name");
 static_assert(STRIP_RING_LEDS >= 2 && STRIP_RING_LEDS <= 255, "STRIP_RING_LEDS must be 2-255");
 #if STRIP_COUNT >= 2

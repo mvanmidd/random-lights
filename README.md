@@ -2,8 +2,8 @@
 
 WS2812B LED strip controllers on Adafruit Feather boards, built and flashed from the
 command line with `arduino-cli` (no Arduino IDE). The boards run Christmas lights: 13
-Christmas patterns in rotation (plus the 10 originals, and 8 for strips made of LED
-rings), up to 4 strips per board, a pattern button per strip, serial commands, battery
+Christmas patterns in rotation (plus the 10 originals, 8 for strips made of LED rings, and
+10 for LED grids such as the NeoPixel FeatherWing), up to 4 strips per board, a pattern button per strip, serial commands, battery
 monitoring, LED count calibration with the button, and they remember the last chosen
 pattern across power-downs.
 
@@ -26,9 +26,12 @@ pattern across power-downs.
 | `m0` | Feather M0 Basic Proto | 100 LEDs, 1A, battery box (2000mAh), button on pin 6 |
 | `esp32s3-christmas` | Feather ESP32-S3 (No PSRAM) | 140 LEDs, 4A dedicated 5V supply, battery attached |
 | `s2-black-white` | Feather ESP32-S2 | Two outputs: a 100-LED strand (pin 12, button 6) and four 12-LED rings running the ring patterns (pin 11, button 5); 5A wall adapter shared, no battery |
+| `rp2040-green` | Feather RP2040 | NeoPixel FeatherWing (8 x 4 grid, D6 pad = GPIO8) running the matrix patterns; tree topper or ornament on USB, 500mA, no buttons |
 
 One-time setup: `brew install arduino-cli`, then install the cores (`adafruit:samd`,
-`esp32:esp32`) and libraries (FastLED, Adafruit NeoPixel, Adafruit MAX1704X,
+`esp32:esp32`, and `rp2040:rp2040` from
+`https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json`,
+added with `arduino-cli config add board_manager.additional_urls ...`) and libraries (FastLED, Adafruit NeoPixel, Adafruit MAX1704X,
 FlashStorage) with `arduino-cli core install` / `lib install`.
 
 ## Use
@@ -38,7 +41,7 @@ FlashStorage) with `arduino-cli core install` / `lib install`.
 REMEMBER_PATTERN=0 ./flash.sh m4-teddy-tree   # same, without remembering the pattern
 COMPILE_ONLY=1 ./flash.sh m0        # just build
 ./send.sh x                     # rotate the strip's pattern set (default at boot, 30s each)
-./send.sh K                     # hold a pattern from the strip's set (Christmas: A-M; rings: A-H)
+./send.sh K                     # hold a pattern from the strip's set (Christmas: A-M; rings: A-H; matrix: A-J)
 ./send.sh 3                     # hold original pattern 0-9
 ./send.sh a                     # cycle every pattern (all sets), 10s each
 ./send.sh '?'                   # device name, settings, current pattern
@@ -52,7 +55,8 @@ COMPILE_ONLY=1 ./flash.sh m0        # just build
 `flash.sh` reads the board type from the device sketch and only picks a connected board
 of that type. If the board isn't on USB or a sketch crashed it, put it in its bootloader
 and run `flash.sh` again: on the M0/M4 double-tap RESET; on the ESP32-S2/S3 hold BOOT, tap
-RESET, release BOOT. `WAIT_SECS=600 ./flash.sh ...` waits longer for you to plug it in.
+RESET, release BOOT; on the RP2040 hold BOOTSEL, tap RESET, release BOOTSEL (an RPI-RP2
+drive appears, and `flash.sh` copies the UF2 to it). `WAIT_SECS=600 ./flash.sh ...` waits longer for you to plug it in.
 `monitor.sh`/`send.sh` use the first USB serial port; with several boards plugged in, set
 `PORT=/dev/cu.usbmodemXXXX`.
 
@@ -79,21 +83,24 @@ Every setting, with its default, is in `lib/Lights/src/LightsConfig.h`. The main
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `LIGHTS_BOARD` | required | `FEATHER_M0`, `FEATHER_M4`, `FEATHER_ESP32S2` or `FEATHER_ESP32S3`. Also picks the compiler target and upload method in `flash.sh`; a mismatch is a compile error |
+| `LIGHTS_BOARD` | required | `FEATHER_M0`, `FEATHER_M4`, `FEATHER_ESP32S2`, `FEATHER_ESP32S3` or `FEATHER_RP2040`. Also picks the compiler target and upload method in `flash.sh`; a mismatch is a compile error |
 | `STRIP_DATA_PIN` | required | Strip data pin (silkscreen number) |
 | `STRIP_LEDS` | required | Number of LEDs, until calibrated (see below) |
 | `STRIP_MAX_LEDS` | 300 | Longest strip calibration can measure (sets the buffer size) |
 | `STRIP_MILLIAMPS` | required | Current budget (for all strips together); LEDs dim automatically to stay under it |
 | `STRIP_BRIGHTNESS` / `STRIP_SPARSE_BRIGHTNESS` | 64 / 255 | Brightness for dense patterns / mostly-dark ones (trains) |
-| `STRIP_PATTERN_SET` | `PATTERNS_XMAS` | What the strip rotates through and the letters pick: `PATTERNS_XMAS`, `PATTERNS_RINGS` or `PATTERNS_ORIGINAL` (see Patterns) |
+| `STRIP_PATTERN_SET` | `PATTERNS_XMAS` | What the strip rotates through and the letters pick: `PATTERNS_XMAS`, `PATTERNS_RINGS`, `PATTERNS_MATRIX` or `PATTERNS_ORIGINAL` (see Patterns) |
 | `STRIP_RING_LEDS` / `STRIP_RING_START` | 12 / 0 | For ring patterns: LEDs per ring, and LEDs before the first ring (1 for a sacrificial pixel) |
+| `MATRIX_WIDTH` / `MATRIX_HEIGHT` | 8 / 4 | For matrix patterns: LEDs per row as wired, and rows (one layout for all strips) |
+| `MATRIX_SERPENTINE` / `MATRIX_ROTATION` | 0 / 0 | Every other row wired backwards; how far the grid is turned clockwise (0/90/180/270) from LED 0's row on top |
+| `MATRIX_TEXT` | `"MERRY CHRISTMAS"` | The scrolling text pattern's message (A-Z, space, `!`, `~` = heart) |
 | `STRIP_COLOR_ORDER` | `NEO_GRB` | NeoPixel color order, e.g. `NEO_BGR`. If colors are wrong, flash `tools/colororder` to find it |
 | `NEXT_BUTTON_PIN` | none | Button: short press = next pattern (see Buttons) |
 | `PREV_BUTTON_PIN` | none | Optional second button: short press = previous pattern |
 | `CALIBRATE_HOLD_MS` | 3000 | Hold a button this long to calibrate the LED count; 0 = off |
 | `BUTTON_WIRING` | `BUTTON_TO_3V` | Buttons wired to 3V (internal pull-down) or `BUTTON_TO_GND` (pull-up). No resistor needed either way |
 | `STATUS_LED_PIN` | 13 | Battery-level blinks; `PIN_NONE` to disable |
-| `BATTERY_MONITOR` | by board | `BATTERY_VBAT` (M0/M4: VBAT divider on `BATTERY_VBAT_PIN`), `BATTERY_GAUGE` (ESP32-S2/S3 fuel gauge), `BATTERY_NONE` |
+| `BATTERY_MONITOR` | by board | `BATTERY_VBAT` (M0/M4: VBAT divider on `BATTERY_VBAT_PIN`), `BATTERY_GAUGE` (ESP32-S2/S3 fuel gauge), `BATTERY_NONE` (RP2040: no VBAT sense) |
 | `STRIP_BATTERY_CUTOFF` | 1 | Turn the strip off when the battery runs low (only if the strip runs from the battery) |
 | `STRIP_COUNT` | 1 | Number of strips, 1-4 (see Several strips) |
 | `REMEMBER_PATTERN` | 1 | Restore the last chosen pattern at power-up (`REMEMBER_PATTERN=0 ./flash.sh` overrides) |
@@ -193,6 +200,7 @@ originals on any strip, and `a` cycles every pattern in every set.
 |---|---|---|
 | `PATTERNS_XMAS` (the default) | Christmas, `A`-`M` (below) | strips and strings |
 | `PATTERNS_RINGS` | Ring Christmas, `A`-`H` (below) | strips made of LED rings |
+| `PATTERNS_MATRIX` | Matrix Christmas, `A`-`J` (below) | grids, such as the NeoPixel FeatherWing |
 | `PATTERNS_ORIGINAL` | The 10 originals | |
 
 With two strips on different sets, one letter means a different pattern on each: on
@@ -246,6 +254,27 @@ sacrificial pixel included.
 | `G` | Orbiting bulbs: red, green and gold bulbs gliding slowly around, neighboring rings opposite ways |
 | `H` | Red/green wave: rings swell and dim in turn, trading red and green while dark |
 
+### Matrix Christmas (`PATTERNS_MATRIX`)
+
+For a grid of LEDs in rows: `MATRIX_WIDTH` x `MATRIX_HEIGHT` (8 x 4 for the NeoPixel
+FeatherWing), LED 0 starting the first row. The patterns draw a picture with "up" at LED
+0's row; if the snow falls sideways or the text reads backwards, set `MATRIX_ROTATION`
+(clockwise turns of 90). With `MATRIX_ROTATION` 90 or 270 the picture is 4 wide and 8
+tall, standing up like a tree topper.
+
+| Key | Pattern |
+|---|---|
+| `A` | Tree-topper star: a warm white heart with five gold rays turning slowly, glinting |
+| `B` | Snowfall: flakes drifting down past midnight blue onto a white drift along the bottom |
+| `C` | Candy cane: diagonal red and white stripes drifting across |
+| `D` | Peppermint swirl: red and white arms curling around the center, turning |
+| `E` | Glass bauble: one rich color, shaded, with a glint sweeping across; a new color each sweep |
+| `F` | Tree lights: evergreen shimmer with colored bulbs glowing in their own time |
+| `G` | Yule log: flames flickering up from the bottom |
+| `H` | Ornaments popping: rings of Christmas colors swelling out from spots and fading |
+| `I` | Red, gold and green melting into each other |
+| `J` | Scrolling text: `MATRIX_TEXT` ("MERRY CHRISTMAS") in alternating red and green letters |
+
 ## Remembering the pattern (`REMEMBER_PATTERN`)
 
 On by default. The last choice made with a button or serial (a fixed pattern, or
@@ -256,6 +285,8 @@ one flash write; it skips the write if nothing changed.
 - M0/M4: stored in the chip's program flash (FlashStorage). **Reflashing clears it.**
   The calibrated LED count is stored the same way, separately.
 - ESP32-S2/S3: stored in NVS (Preferences), which survives reflashing.
+- RP2040: stored in the core's emulated EEPROM (a flash sector past the program), which
+  also survives reflashing.
 - With several strips, each strip's choice is remembered. On the ESP32s, adding strips
   keeps strip 1's saved choice; going back to fewer strips forgets all of them.
 

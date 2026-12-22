@@ -12,6 +12,7 @@ a single table with these columns (add columns at the end if needed).
 | m0 | Feather M0 Basic Proto | 92BC5DDB50324130472E3120FF182226 | Battery box (2000mAh LiPo) | 100 | devices/m0 | Christmas lights, 1A limit, pattern button on pin 6 |
 | (unnamed) | Feather ESP32-S2 | ? | ? | 60 | feather-esp32s2-ws2812b | Original patterns, LC709203F fuel gauge (0x0B) |
 | s2-black-white | Feather ESP32-S2 | cc:8d:a2:91:bb:88 | 5A wall adapter | 100 + 48 | devices/s2-black-white | Named for its black/white headers. MAX17048 fuel gauge (0x36). STEMMA QT connector removed (a pad tore off); gauge checked OK afterwards on 2026-12-20. Two outputs: strip 1 (pin 12, button 6) is a BGR pebble strand behind a sacrificial pixel; strip 2 (pin 11, button 5) is a sacrificial pixel plus four 12-LED rings (GRB), running the ring patterns. 5A shared |
+| rp2040-green | Feather RP2040 | DF625857C760362B | USB (500mA limit) | 32 | devices/rp2040-green | Under a NeoPixel FeatherWing (4 x 8, data on D6 = GPIO8), running the matrix patterns. Tree topper or ornament. No buttons, no battery sense |
 
 To fill in a `?` serial: plug the board in (running its sketch, not in the bootloader)
 and run `./inventory.sh`.

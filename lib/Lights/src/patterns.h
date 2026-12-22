@@ -1,4 +1,5 @@
-// The patterns, in sets (original, Christmas, ring Christmas), and the pattern table at
+// The patterns, in sets (original, Christmas, ring Christmas, matrix Christmas: that one
+// in patterns_matrix.h), and the pattern table at
 // the end. Each pattern draws one frame into leds[0 .. numLeds-1]; patternStart is when
 // the pattern was selected; ring patterns also use ringLeds and ringStart. Those point at the
 // strip being drawn (useStrip(), strip.h), so patterns know nothing about which strip.
@@ -511,6 +512,8 @@ void ringWave() {
   }
 }
 
+#include "patterns_matrix.h"
+
 // ---- Pattern table ----
 
 struct Pattern {
@@ -521,7 +524,7 @@ struct Pattern {
                           // current budget is shared by fewer lit LEDs.
 };
 
-// The sets, in PATTERNS_ORIGINAL, PATTERNS_XMAS, PATTERNS_RINGS order (LightsConfig.h).
+// The sets, in PATTERNS_ORIGINAL, PATTERNS_XMAS, PATTERNS_RINGS, PATTERNS_MATRIX order (LightsConfig.h).
 // A new pattern goes at the end of its set's list: it joins that set's rotation and gets
 // the next letter. Patterns are numbered across all sets in this order (saved choices
 // store that number), so add new sets after the last.
@@ -566,6 +569,19 @@ const Pattern RING_PATTERNS[] = {
   {"rings: red/green wave", ringWave, 16},
 };
 
+const Pattern MATRIX_PATTERNS[] = {
+  {"matrix: tree-topper star", matrixStar, 16},
+  {"matrix: snowfall", matrixSnow, 16},
+  {"matrix: candy cane stripes", matrixCandyCane, 16},
+  {"matrix: peppermint swirl", matrixPeppermint, 16},
+  {"matrix: glass bauble", matrixBauble, 16},
+  {"matrix: tree lights", matrixTreeLights, 30},
+  {"matrix: yule log fire", matrixFire, 16},
+  {"matrix: ornaments popping", matrixBursts, 16, STRIP_SPARSE_BRIGHTNESS},
+  {"matrix: red, gold and green melting", matrixPlasma, 30},
+  {"matrix: scrolling text", matrixText, 16},
+};
+
 struct PatternSet {
   const char *name;
   const Pattern *list;
@@ -578,14 +594,16 @@ struct PatternSet {
 const uint8_t ORIGINAL_COUNT = LIGHTS_COUNT(ORIGINAL_PATTERNS);
 const uint8_t XMAS_FIRST = ORIGINAL_COUNT, XMAS_COUNT = LIGHTS_COUNT(XMAS_PATTERNS);
 const uint8_t RINGS_FIRST = XMAS_FIRST + XMAS_COUNT, RINGS_COUNT = LIGHTS_COUNT(RING_PATTERNS);
-const uint8_t NUM_PATTERNS = RINGS_FIRST + RINGS_COUNT;
+const uint8_t MATRIX_FIRST = RINGS_FIRST + RINGS_COUNT, MATRIX_COUNT = LIGHTS_COUNT(MATRIX_PATTERNS);
+const uint8_t NUM_PATTERNS = MATRIX_FIRST + MATRIX_COUNT;
 static_assert(ORIGINAL_COUNT == 10, "keys 0-9 pick the original patterns");
-static_assert(XMAS_COUNT <= 26 && RINGS_COUNT <= 26, "letters A-Z pick a pattern within a set");
+static_assert(XMAS_COUNT <= 26 && RINGS_COUNT <= 26 && MATRIX_COUNT <= 26, "letters A-Z pick a pattern within a set");
 
 const PatternSet PATTERN_SETS[] = {
     {"original", ORIGINAL_PATTERNS, ORIGINAL_COUNT, 0, false},
     {"Christmas", XMAS_PATTERNS, XMAS_COUNT, XMAS_FIRST, false},
     {"ring Christmas", RING_PATTERNS, RINGS_COUNT, RINGS_FIRST, true},
+    {"matrix Christmas", MATRIX_PATTERNS, MATRIX_COUNT, MATRIX_FIRST, false},
 };
 static_assert(LIGHTS_COUNT(PATTERN_SETS) == PATTERN_SET_COUNT, "a pattern set without a PATTERNS_ name, or the reverse");
 

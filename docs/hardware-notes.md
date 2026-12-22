@@ -79,6 +79,26 @@ What we learned bringing it up (2026-12-10):
 - USB state comes from the USB core's events; `beginUsb()` runs before `Serial.begin()`
   to catch them.
 
+## Feather RP2040 (`rp2040-green`)
+
+| Thing | Value |
+|---|---|
+| Board target (FQBN) | `rp2040:rp2040:adafruit_feather` (Earle Philhower's arduino-pico core) |
+| USB IDs | Sketch: Adafruit `239A`, PID `80F1` (also `81F1`/`C0F1`/`C1F1`). BOOTSEL bootloader: no serial port, a USB drive named `RPI-RP2` |
+| LEDs | NeoPixel FeatherWing, 4 x 8 (32 LEDs), data on the D6 pad = **GPIO8** (the wing's default jumper), GRB, rows of 8 all running the same way |
+| Power | From the Feather (USB, or a battery). 32 LEDs at full white would be ~2A, so the limit is 500mA |
+| Battery | No VBAT sense pin on this Feather: `BATTERY_NONE`, no cutoff |
+| Bootloader | Hold BOOTSEL, tap RESET, release BOOTSEL; `flash.sh` copies the UF2 to the drive |
+
+- Saved settings use the core's EEPROM emulation (one 4KB flash sector), which survives
+  reflashing like the ESP32s' NVS; `firmwareId()` hashes the program image so the LED
+  count calibration is still forgotten on new firmware.
+- **Pin numbers are GPIO numbers, not silkscreen labels.** In arduino-pico, `6` means GPIO6,
+  which is the pad labelled **D4**. The pads labelled D4, D5 and D6 are GPIO 6, 7 and 8;
+  D9 to D13 and D24/D25 match their GPIOs. With `STRIP_DATA_PIN 6` the wing stayed dark
+  (2026-12-22). Other boards in this repo use the silkscreen numbers.
+- The onboard NeoPixel (pin 16) isn't used; it may keep whatever color it last had.
+
 ## Feather ESP32-S2 (`s2-black-white`)
 
 | Thing | Value |

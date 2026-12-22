@@ -24,6 +24,7 @@
 //   buttons.h            debounced buttons
 //   strip.h              the strips: LED buffers, output, the shared current limit
 //   patterns.h           the patterns and the pattern table
+//   patterns_matrix.h    the matrix patterns (included by patterns.h)
 //   controls.h           pattern selection, rotation, battery cutoff, buttons, saving the choice
 //   calibrate.h          measuring a strip's LED count with its button
 //   serial.h             serial commands
@@ -40,6 +41,8 @@
 #include "platform_samd.h"
 #elif defined(ARDUINO_ARCH_ESP32)
 #include "platform_esp32.h"
+#elif defined(ARDUINO_ARCH_RP2040)
+#include "platform_rp2040.h"
 #else
 #error "Unsupported chip family"
 #endif

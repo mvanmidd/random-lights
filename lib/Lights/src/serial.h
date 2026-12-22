@@ -69,6 +69,12 @@ void printStatus() {
       Serial.print(s.ringStart);
       Serial.print(")");
     }
+    if (s.patternSet == PATTERNS_MATRIX) {
+      Serial.print(" (" + String(MATRIX_WIDTH) + " x " + String(MATRIX_HEIGHT) + " grid");
+      if (MATRIX_SERPENTINE) Serial.print(", serpentine");
+      if (MATRIX_ROTATION) Serial.print(", turned " + String(MATRIX_ROTATION));
+      Serial.print(")");
+    }
     Serial.println();
     printStripPrefix(s);
     Serial.print("pattern ");
