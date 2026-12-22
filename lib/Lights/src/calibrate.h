@@ -1,7 +1,9 @@
-// LED count calibration: measures how many LEDs the strip has, using a button, and saves
-// the count so the patterns fit the strip (numLeds, strip.h).
+// LED count calibration: measures how many LEDs a strip has, using its button, and saves
+// the count so the patterns fit the strip (LightStrip::numLeds, strip.h). One strip at a
+// time: the one whose button started it (or serial 'k' for the strip picked with 's<n>').
+// The other strips carry on with their patterns, and their buttons keep working.
 //
-// 1. Hold a button CALIBRATE_HOLD_MS (3s): the first 10 LEDs flash. Let go.
+// 1. Hold a strip's button CALIBRATE_HOLD_MS (3s): its first 10 LEDs flash. Let go.
 // 2. Press within 4s to start (otherwise nothing changes).
 // 3. Coarse pass: a block of 5 white LEDs steps along the strip at 10 LEDs/s. Press when
 //    the strip's last LED lights.
@@ -18,10 +20,10 @@
 // A late press can only add LEDs past the real end, which is harmless (patterns draw a
 // little off the end). Too few would leave the last LEDs dark.
 //
-// The count is saved separately from the pattern choice, and used whether or not
+// Each strip's count is saved separately from the pattern choice, and used whether or not
 // REMEMBER_PATTERN is on. Flashing new firmware forgets it (firmwareId(), platform_*.h),
 // and so does serial 'l'. Serial 'k' starts calibration and 'p' acts as a press, for
-// boards without a button.
+// strips without a button.
 
 #pragma once
 
@@ -45,30 +47,43 @@ struct SavedLedCount {
   uint32_t firmware;  // firmwareId() when saved: ignored after flashing new firmware
   uint16_t count;
 };
+// All strips' counts in one record. With one strip, the same layout as before
+// multi-strip support (though a reflash forgets the count anyway).
+struct SavedLedCounts {
+  SavedLedCount strip[STRIP_COUNT];
+};
 const uint32_t LED_COUNT_MAGIC = 0x1EDC0047;
-DEFINE_SAVED(ledCount, SavedLedCount);
-bool ledCountCalibrated = false;
+DEFINE_SAVED(ledCount, SavedLedCounts);
 
-// Sets numLeds from the saved count, or STRIP_LEDS if there's none (call before beginStrip()).
-void loadLedCount() {
-  SavedLedCount s = ledCount.read();
-  ledCountCalibrated = s.magic == LED_COUNT_MAGIC && s.firmware == firmwareId() && s.count >= 1 &&
-                       s.count <= STRIP_MAX_LEDS;
-  numLeds = ledCountCalibrated ? s.count : STRIP_LEDS;
+// Sets each strip's numLeds from its saved count, or its STRIP<n>_LEDS if there's none
+// (call before beginStrips()).
+void loadLedCounts() {
+  SavedLedCounts all = ledCount.read();
+  for (LightStrip &s : strips) {
+    const SavedLedCount &c = all.strip[s.number - 1];
+    s.calibrated = c.magic == LED_COUNT_MAGIC && c.firmware == firmwareId() && c.count >= 1 &&
+                   c.count <= STRIP_MAX_LEDS;
+    s.numLeds = s.calibrated ? c.count : s.defaultLeds;
+  }
 }
 
-void saveLedCount(uint16_t n) {
-  SavedLedCount old = ledCount.read();
-  SavedLedCount s = {LED_COUNT_MAGIC, firmwareId(), n};
-  if (old.magic != s.magic || old.firmware != s.firmware || old.count != s.count) ledCount.write(s);
-  numLeds = n;
-  ledCountCalibrated = true;
+void saveLedCount(LightStrip &s, uint16_t n) {
+  SavedLedCounts all = ledCount.read();
+  SavedLedCount &old = all.strip[s.number - 1];
+  SavedLedCount c = {LED_COUNT_MAGIC, firmwareId(), n};
+  if (old.magic != c.magic || old.firmware != c.firmware || old.count != c.count) {
+    old = c;
+    ledCount.write(all);
+  }
+  s.numLeds = n;
+  s.calibrated = true;
 }
 
 // ---- Calibration steps ----
 
 enum CalStep { CAL_OFF, CAL_ARMED, CAL_COARSE, CAL_PAUSE, CAL_FINE, CAL_CONFIRM, CAL_CANCELLED };
 CalStep calStep = CAL_OFF;
+LightStrip *calStrip = nullptr;  // the strip being calibrated
 unsigned long calStepAt = 0;  // when the step started (CAL_ARMED: when the button was last down)
 uint16_t calCoarse = 0;       // coarse count: the end of the block that was lit at the press
 uint16_t calResult = 0;       // fine count: the LED lit at the press, plus one
@@ -80,9 +95,18 @@ bool calibrating() {
   return calStep != CAL_OFF;
 }
 
+bool calibrating(const LightStrip &s) {
+  return calibrating() && calStrip == &s;
+}
+
 void calLog(const char *msg, int n = -1) {
   if (!usbConnected) return;
-  Serial.print("calibrate: ");
+  Serial.print("calibrate");
+  if (STRIP_COUNT > 1 && calStrip) {
+    Serial.print(" strip ");
+    Serial.print(calStrip->number);
+  }
+  Serial.print(": ");
   Serial.print(msg);
   if (n >= 0) Serial.print(n);
   Serial.println();
@@ -93,8 +117,15 @@ void calGoTo(CalStep step, unsigned long at) {
   calStepAt = at;
 }
 
-void startCalibration() {
-  if (calibrating()) return;
+void startCalibration(LightStrip &s) {
+  if (calibrating()) {
+    if (calStrip != &s && usbConnected) {
+      printStripPrefix(s);
+      Serial.println("can't calibrate: another strip is calibrating");
+    }
+    return;
+  }
+  calStrip = &s;
   calGoTo(CAL_ARMED, millis());
   calPressHeld = calSerialPress = false;
   calLog("press the button within 4s to start");
@@ -106,10 +137,12 @@ void calibrationPress() {
 }
 
 void endCalibration() {
+  LightStrip &s = *calStrip;
   calStep = CAL_OFF;
-  fill_solid(leds, STRIP_MAX_LEDS, CRGB::Black);
-  setStripLength(numLeds);
-  selectPattern(current);  // restart the current pattern on a clean buffer
+  calStrip = nullptr;
+  fill_solid(s.leds, STRIP_MAX_LEDS, CRGB::Black);
+  setStripLength(s, s.numLeds);
+  selectPattern(s, s.current);  // restart the current pattern on a clean buffer
 }
 
 void cancelCalibration(const char *why) {
@@ -117,16 +150,19 @@ void cancelCalibration(const char *why) {
   calGoTo(CAL_CANCELLED, millis());
 }
 
-// Forgets the calibrated count: back to STRIP_LEDS.
-void forgetLedCount() {
-  if (ledCount.read().magic != 0) {
-    SavedLedCount none = {0, 0, 0};
-    ledCount.write(none);
+// Forgets the strip's calibrated count: back to its STRIP<n>_LEDS.
+void forgetLedCount(LightStrip &s) {
+  SavedLedCounts all = ledCount.read();
+  if (all.strip[s.number - 1].magic != 0) {
+    all.strip[s.number - 1] = {0, 0, 0};
+    ledCount.write(all);
   }
-  numLeds = STRIP_LEDS;
-  ledCountCalibrated = false;
-  if (!calibrating()) setStripLength(numLeds);
-  if (usbConnected) Serial.println("calibration forgotten: using STRIP_LEDS");
+  s.numLeds = s.defaultLeds;
+  s.calibrated = false;
+  if (!calibrating(s)) setStripLength(s, s.numLeds);
+  if (!usbConnected) return;
+  printStripPrefix(s);
+  Serial.println("calibration forgotten: using the configured LED count");
 }
 
 // Time from the step's start to `at` (0 if `at` is earlier: a press whose contact closed
@@ -139,14 +175,15 @@ uint16_t calFineStart() {
   return calCoarse > CAL_FINE_BACKUP ? calCoarse - CAL_FINE_BACKUP : 0;
 }
 
-// Runs instead of the patterns while calibrating: reads the buttons, advances the steps,
-// and draws.
+// Runs instead of the calibrating strip's pattern: reads its buttons, advances the steps,
+// and draws into its LEDs (showStrips() sends them).
 void calibrationLoop() {
+  LightStrip &s = *calStrip;
   unsigned long now = millis();
   bool pressed = calSerialPress;
   unsigned long pressAt = now;
   calSerialPress = false;
-  Button *buttons[] = {&nextButton, &prevButton};
+  Button *buttons[] = {&s.next, &s.prev};
   for (Button *b : buttons) {
     if (b->update() == BUTTON_DOWN) {
       pressed = true;
@@ -154,7 +191,7 @@ void calibrationLoop() {
       b->ignoreRelease();  // its release mustn't act as a pattern press after calibration
     }
   }
-  bool anyDown = nextButton.isDown() || prevButton.isDown();
+  bool anyDown = s.next.isDown() || s.prev.isDown();
 
   // Holding a press made during calibration cancels (the hold that started it doesn't).
   if (pressed && anyDown) {
@@ -212,8 +249,8 @@ void calibrationLoop() {
     }
     case CAL_CONFIRM:
       if (now - calStepAt >= CAL_CONFIRM_MS) {
-        saveLedCount(calResult);
-        calLog("saved LED count ", numLeds);
+        saveLedCount(s, calResult);
+        calLog("saved LED count ", s.numLeds);
         endCalibration();
         return;
       }
@@ -231,44 +268,44 @@ void calibrationLoop() {
   // Draw. span = how many LEDs to send: just past the furthest one lit.
   unsigned long t = now - calStepAt;
   uint16_t span = CAL_INTRO_LEDS;
-  fill_solid(leds, STRIP_MAX_LEDS, CRGB::Black);
+  fill_solid(s.leds, STRIP_MAX_LEDS, CRGB::Black);
   switch (calStep) {
     case CAL_ARMED:  // rainbow strobe: neighbors alternate on and off, hues sweeping
       for (uint8_t i = 0; i < CAL_INTRO_LEDS; i++) {
-        if ((now / 90 + i) % 2) leds[i] = CHSV(now / 4 + i * 25, 255, 255);
+        if ((now / 90 + i) % 2) s.leds[i] = CHSV(now / 4 + i * 25, 255, 255);
       }
       break;
     case CAL_COARSE: {
       unsigned long start = calElapsed(now) / CAL_COARSE_STEP_MS * CAL_BLOCK;
       if (start >= STRIP_MAX_LEDS) break;
       span = start + CAL_BLOCK < STRIP_MAX_LEDS ? start + CAL_BLOCK : STRIP_MAX_LEDS;
-      fill_solid(leds + start, span - start, CRGB::White);
+      fill_solid(s.leds + start, span - start, CRGB::White);
       break;
     }
     case CAL_PAUSE: {
       uint16_t start = calCoarse > CAL_BLOCK ? calCoarse - CAL_BLOCK : 0;
       span = calCoarse;
-      if (t / 250 % 2 == 0) fill_solid(leds + start, calCoarse - start, CRGB(255, 120, 0));
+      if (t / 250 % 2 == 0) fill_solid(s.leds + start, calCoarse - start, CRGB(255, 120, 0));
       break;
     }
     case CAL_FINE: {
       unsigned long i = calFineStart() + t / CAL_FINE_STEP_MS;
       if (i >= STRIP_MAX_LEDS) break;
-      leds[i] = CRGB::White;
+      s.leds[i] = CRGB::White;
       span = i + 1;
       break;
     }
     case CAL_CONFIRM:
       span = calResult;
-      fill_solid(leds, calResult, CRGB(0, 60, 0));
-      leds[calResult - 1] = CRGB::White;
+      fill_solid(s.leds, calResult, CRGB(0, 60, 0));
+      s.leds[calResult - 1] = CRGB::White;
       break;
     case CAL_CANCELLED:
-      if (t / 200 % 2 == 0) fill_solid(leds, CAL_INTRO_LEDS, CRGB::Red);
+      if (t / 200 % 2 == 0) fill_solid(s.leds, CAL_INTRO_LEDS, CRGB::Red);
       break;
     case CAL_OFF:
       break;
   }
-  setStripLength(span);
-  showStrip(CAL_BRIGHTNESS);
+  setStripLength(s, span);
+  s.brightness = CAL_BRIGHTNESS;
 }

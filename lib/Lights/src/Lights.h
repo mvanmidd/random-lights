@@ -9,6 +9,7 @@
 //   #define STRIP_LEDS 130
 //   #define STRIP_MILLIAMPS 5000
 //   #define NEXT_BUTTON_PIN 6
+//   #define STRIP_COUNT 2                // optional: more strips, see LightsConfig.h
 //   #include <Lights.h>
 //
 //   void setup() { lightsSetup(); }
@@ -20,10 +21,11 @@
 //   LightsConfig.h       every setting, its default, and sanity checks
 //   platform_*.h         per chip family: USB connection state, saved settings, reboot
 //   battery*.h           battery readings (VBAT divider, fuel gauge or none) and history
-//   strip.h              the LED buffer and output, with the current limit
+//   buttons.h            debounced buttons
+//   strip.h              the strips: LED buffers, output, the shared current limit
 //   patterns.h           the patterns and the pattern table
 //   controls.h           pattern selection, rotation, battery cutoff, buttons, saving the choice
-//   calibrate.h          measuring the strip's LED count with the button
+//   calibrate.h          measuring a strip's LED count with its button
 //   serial.h             serial commands
 
 #pragma once
@@ -43,6 +45,7 @@
 #endif
 
 #include "battery.h"
+#include "buttons.h"
 #include "strip.h"
 #include "patterns.h"
 #include "controls.h"
@@ -56,12 +59,14 @@ void lightsSetup() {
   if (STATUS_LED_PIN != PIN_NONE) pinMode(STATUS_LED_PIN, OUTPUT);
   beginButtons();
 
-  loadLedCount();  // the calibrated LED count, if one was saved
-  beginStrip();
+  loadLedCounts();  // calibrated LED counts, if any were saved
+  beginStrips();
   // Give USB a moment to enumerate so the first battery sample knows whether it's on USB.
   for (unsigned long t = millis(); millis() - t < 300;) updateUsb();
-  selectPattern(XMAS_FIRST);
-  restoreChoice();  // no-op unless REMEMBER_PATTERN and a choice was saved
+  for (LightStrip &s : strips) {
+    beginPatterns(s);
+    restoreChoice(s);  // no-op unless REMEMBER_PATTERN and a choice was saved
+  }
   if (usbConnected) printStatus();
 }
 
@@ -73,22 +78,27 @@ void lightsLoop() {
     sampleBattery();
   }
   handleSerial();
-  if (calibrating()) {
-    calibrationLoop();
-  } else {
-    handleButtons();
-    saveChoiceIfDue();
-    if (autoCycle && millis() - patternStart > cycleMs) selectPattern(nextInSet());
-
-    static unsigned long lastFrame = 0;
-    if (lowBattery) {
-      fill_solid(leds, numLeds, CRGB::Black);
-    } else if (millis() - lastFrame >= patterns[current].frameMs || millis() - patternStart < 20) {
-      lastFrame = millis();
-      patterns[current].draw();
+  for (LightStrip &s : strips) {
+    if (calibrating(s)) {
+      calibrationLoop();
+      continue;
     }
-    showStrip(patterns[current].brightness ? patterns[current].brightness : STRIP_BRIGHTNESS);
+    handleButtons(s);
+    saveChoiceIfDue(s);
+    if (s.autoCycle && millis() - s.patternStart > cycleMs(s)) selectPattern(s, nextInSet(s));
+
+    const Pattern &p = patternAt(s.current);
+    if (lowBattery) {
+      fill_solid(s.leds, s.numLeds, CRGB::Black);
+    } else if (millis() - s.lastFrame >= p.frameMs || millis() - s.patternStart < 20) {
+      s.lastFrame = millis();
+      useStrip(s);
+      p.draw();
+      if (setOf(s.current).rings) finishRings();
+    }
+    s.brightness = p.brightness ? p.brightness : STRIP_BRIGHTNESS;
   }
+  showStrips();
   showBatteryLed();
   delay(16);
 }

@@ -55,7 +55,7 @@
 #define STRIP_MAX_LEDS 300  // longest strip calibration can measure (sets the LED buffer size)
 #endif
 #ifndef STRIP_MILLIAMPS
-#error "Set STRIP_MILLIAMPS (the strip's current budget; LEDs dim to stay under it)"
+#error "Set STRIP_MILLIAMPS (the current budget for all strips together; LEDs dim to stay under it)"
 #endif
 #ifndef STRIP_COLOR_ORDER
 #define STRIP_COLOR_ORDER NEO_GRB  // Adafruit_NeoPixel color order (WS2812B: GRB).
@@ -70,9 +70,123 @@
 #define STRIP_LEDS_PER_WRAP 10  // strip spiralled around a cylinder: LEDs per turn (bar patterns)
 #endif
 
+// ---- Pattern sets and rings ----
+// Each strip rotates through its own pattern set (the letter keys and 'x' work within
+// it; 'a' cycles every pattern). Ring patterns draw on strips made of LED rings.
+#define PATTERNS_ORIGINAL 0  // the 10 original patterns
+#define PATTERNS_XMAS 1      // Christmas patterns for a strip or string
+#define PATTERNS_RINGS 2     // Christmas patterns for rings (STRIP_RING_LEDS each)
+#define PATTERN_SET_COUNT 3
+#ifndef STRIP_PATTERN_SET
+#define STRIP_PATTERN_SET PATTERNS_XMAS
+#endif
+#ifndef STRIP_RING_LEDS
+#define STRIP_RING_LEDS 12  // LEDs per ring (ring patterns only)
+#endif
+#ifndef STRIP_RING_START
+#define STRIP_RING_START 0  // LEDs before the first ring, e.g. 1 for a sacrificial pixel. Ring
+                            // patterns light them with the rings' average color, so they show
+                            // the board is running even with the rings unplugged.
+#endif
+
+// ---- More strips ----
+// Up to 4 strips, each with its own data pin, button(s), LED count (calibrated separately)
+// and pattern. Strip 1 uses the settings above (STRIP_DATA_PIN, STRIP_LEDS, NEXT_BUTTON_PIN,
+// PREV_BUTTON_PIN, STRIP_COLOR_ORDER, STRIP_PATTERN_SET, STRIP_RING_LEDS, STRIP_RING_START);
+// strip n has the same settings prefixed STRIP<n>_. Unset, they default to strip 1's,
+// except the pins (below) and STRIP<n>_RING_START (0).
+// All strips share STRIP_MILLIAMPS, split in proportion to what each would draw.
+//
+// Strip 2 defaults to one pin below strip 1's: data STRIP_DATA_PIN - 1, button
+// NEXT_BUTTON_PIN - 1 (pins 11 and 5 with strip 1 on 12 and 6). Strips 3 and 4 have no
+// default pins: one lower again would put their buttons on pins 4 and 3, which are the
+// I2C pins (fuel gauge) on the ESP32 Feathers and aren't on the M0/M4 headers, and strip
+// 4's data on pin 9, the M0's battery sense.
+#ifndef STRIP_COUNT
+#define STRIP_COUNT 1
+#endif
+#if STRIP_COUNT < 1 || STRIP_COUNT > 4
+#error "STRIP_COUNT must be 1-4"
+#endif
+
+#if STRIP_COUNT >= 2
+#ifndef STRIP2_DATA_PIN
+#define STRIP2_DATA_PIN (STRIP_DATA_PIN - 1)
+#endif
+#ifndef STRIP2_NEXT_BUTTON_PIN
+#define STRIP2_NEXT_BUTTON_PIN (NEXT_BUTTON_PIN == PIN_NONE ? PIN_NONE : NEXT_BUTTON_PIN - 1)
+#endif
+#ifndef STRIP2_PREV_BUTTON_PIN
+#define STRIP2_PREV_BUTTON_PIN PIN_NONE
+#endif
+#ifndef STRIP2_LEDS
+#define STRIP2_LEDS STRIP_LEDS
+#endif
+#ifndef STRIP2_COLOR_ORDER
+#define STRIP2_COLOR_ORDER STRIP_COLOR_ORDER
+#endif
+#ifndef STRIP2_PATTERN_SET
+#define STRIP2_PATTERN_SET STRIP_PATTERN_SET
+#endif
+#ifndef STRIP2_RING_LEDS
+#define STRIP2_RING_LEDS STRIP_RING_LEDS
+#endif
+#ifndef STRIP2_RING_START
+#define STRIP2_RING_START 0
+#endif
+#endif
+
+#if STRIP_COUNT >= 3
+#if !defined(STRIP3_DATA_PIN) || !defined(STRIP3_NEXT_BUTTON_PIN)
+#error "Set STRIP3_DATA_PIN and STRIP3_NEXT_BUTTON_PIN (PIN_NONE for no button): strips 3 and 4 have no default pins"
+#endif
+#ifndef STRIP3_PREV_BUTTON_PIN
+#define STRIP3_PREV_BUTTON_PIN PIN_NONE
+#endif
+#ifndef STRIP3_LEDS
+#define STRIP3_LEDS STRIP_LEDS
+#endif
+#ifndef STRIP3_COLOR_ORDER
+#define STRIP3_COLOR_ORDER STRIP_COLOR_ORDER
+#endif
+#ifndef STRIP3_PATTERN_SET
+#define STRIP3_PATTERN_SET STRIP_PATTERN_SET
+#endif
+#ifndef STRIP3_RING_LEDS
+#define STRIP3_RING_LEDS STRIP_RING_LEDS
+#endif
+#ifndef STRIP3_RING_START
+#define STRIP3_RING_START 0
+#endif
+#endif
+
+#if STRIP_COUNT >= 4
+#if !defined(STRIP4_DATA_PIN) || !defined(STRIP4_NEXT_BUTTON_PIN)
+#error "Set STRIP4_DATA_PIN and STRIP4_NEXT_BUTTON_PIN (PIN_NONE for no button): strips 3 and 4 have no default pins"
+#endif
+#ifndef STRIP4_PREV_BUTTON_PIN
+#define STRIP4_PREV_BUTTON_PIN PIN_NONE
+#endif
+#ifndef STRIP4_LEDS
+#define STRIP4_LEDS STRIP_LEDS
+#endif
+#ifndef STRIP4_COLOR_ORDER
+#define STRIP4_COLOR_ORDER STRIP_COLOR_ORDER
+#endif
+#ifndef STRIP4_PATTERN_SET
+#define STRIP4_PATTERN_SET STRIP_PATTERN_SET
+#endif
+#ifndef STRIP4_RING_LEDS
+#define STRIP4_RING_LEDS STRIP_RING_LEDS
+#endif
+#ifndef STRIP4_RING_START
+#define STRIP4_RING_START 0
+#endif
+#endif
+
 // ---- Patterns ----
 #ifndef XMAS_CYCLE_MS
-#define XMAS_CYCLE_MS 30000  // time per pattern when rotating the Christmas set (the default)
+#define XMAS_CYCLE_MS 30000  // time per pattern when rotating a strip's own pattern set (the default)
 #endif
 #ifndef CYCLE_MS
 #define CYCLE_MS 10000  // time per pattern when cycling all patterns ('a')
@@ -85,6 +199,7 @@
 #endif
 
 // ---- Buttons ----
+// (Strip 1's pins; other strips: STRIP<n>_NEXT_BUTTON_PIN etc., see "More strips".)
 // Each button is wired from its pin to 3V (BUTTON_TO_3V, internal pull-down: pressed =
 // HIGH) or to GND (BUTTON_TO_GND, internal pull-up: pressed = LOW). No resistor needed.
 // Never make a button pin an OUTPUT: a press would short it to the rail.
@@ -167,16 +282,60 @@
 
 // ---- Checks ----
 static_assert(STRIP_LEDS >= 1 && STRIP_LEDS <= STRIP_MAX_LEDS, "STRIP_LEDS must be 1..STRIP_MAX_LEDS");
+#if STRIP_COUNT >= 2
+static_assert(STRIP2_LEDS >= 1 && STRIP2_LEDS <= STRIP_MAX_LEDS, "STRIP2_LEDS must be 1..STRIP_MAX_LEDS");
+#endif
+#if STRIP_COUNT >= 3
+static_assert(STRIP3_LEDS >= 1 && STRIP3_LEDS <= STRIP_MAX_LEDS, "STRIP3_LEDS must be 1..STRIP_MAX_LEDS");
+#endif
+#if STRIP_COUNT >= 4
+static_assert(STRIP4_LEDS >= 1 && STRIP4_LEDS <= STRIP_MAX_LEDS, "STRIP4_LEDS must be 1..STRIP_MAX_LEDS");
+#endif
 static_assert(STRIP_MAX_LEDS <= 1000, "STRIP_MAX_LEDS above 1000 is probably a typo");
+static_assert(STRIP_PATTERN_SET >= 0 && STRIP_PATTERN_SET < PATTERN_SET_COUNT, "STRIP_PATTERN_SET: use a PATTERNS_ name");
+static_assert(STRIP_RING_LEDS >= 2 && STRIP_RING_LEDS <= 255, "STRIP_RING_LEDS must be 2-255");
+#if STRIP_COUNT >= 2
+static_assert(STRIP2_PATTERN_SET >= 0 && STRIP2_PATTERN_SET < PATTERN_SET_COUNT, "STRIP2_PATTERN_SET: use a PATTERNS_ name");
+static_assert(STRIP2_RING_LEDS >= 2 && STRIP2_RING_LEDS <= 255, "STRIP2_RING_LEDS must be 2-255");
+#endif
+#if STRIP_COUNT >= 3
+static_assert(STRIP3_PATTERN_SET >= 0 && STRIP3_PATTERN_SET < PATTERN_SET_COUNT, "STRIP3_PATTERN_SET: use a PATTERNS_ name");
+static_assert(STRIP3_RING_LEDS >= 2 && STRIP3_RING_LEDS <= 255, "STRIP3_RING_LEDS must be 2-255");
+#endif
+#if STRIP_COUNT >= 4
+static_assert(STRIP4_PATTERN_SET >= 0 && STRIP4_PATTERN_SET < PATTERN_SET_COUNT, "STRIP4_PATTERN_SET: use a PATTERNS_ name");
+static_assert(STRIP4_RING_LEDS >= 2 && STRIP4_RING_LEDS <= 255, "STRIP4_RING_LEDS must be 2-255");
+#endif
 static_assert(CALIBRATE_HOLD_MS == 0 || CALIBRATE_HOLD_MS > BUTTON_LONG_PRESS_MS,
               "CALIBRATE_HOLD_MS must be longer than BUTTON_LONG_PRESS_MS");
-static_assert(NEXT_BUTTON_PIN == PIN_NONE || NEXT_BUTTON_PIN != STRIP_DATA_PIN, "NEXT_BUTTON_PIN is the strip's STRIP_DATA_PIN");
-static_assert(PREV_BUTTON_PIN == PIN_NONE || (PREV_BUTTON_PIN != STRIP_DATA_PIN && PREV_BUTTON_PIN != NEXT_BUTTON_PIN),
-              "PREV_BUTTON_PIN clashes with STRIP_DATA_PIN or NEXT_BUTTON_PIN");
-static_assert(STATUS_LED_PIN == PIN_NONE ||
-                  (STATUS_LED_PIN != STRIP_DATA_PIN && STATUS_LED_PIN != NEXT_BUTTON_PIN && STATUS_LED_PIN != PREV_BUTTON_PIN),
-              "STATUS_LED_PIN clashes with another pin");
+
+// Every pin in use: no two may be the same (PIN_NONE aside).
+constexpr int LIGHTS_PINS[] = {
+    STATUS_LED_PIN, STRIP_DATA_PIN, NEXT_BUTTON_PIN, PREV_BUTTON_PIN,
+#if STRIP_COUNT >= 2
+    STRIP2_DATA_PIN, STRIP2_NEXT_BUTTON_PIN, STRIP2_PREV_BUTTON_PIN,
+#endif
+#if STRIP_COUNT >= 3
+    STRIP3_DATA_PIN, STRIP3_NEXT_BUTTON_PIN, STRIP3_PREV_BUTTON_PIN,
+#endif
+#if STRIP_COUNT >= 4
+    STRIP4_DATA_PIN, STRIP4_NEXT_BUTTON_PIN, STRIP4_PREV_BUTTON_PIN,
+#endif
+};
+constexpr int LIGHTS_PIN_COUNT = sizeof(LIGHTS_PINS) / sizeof(LIGHTS_PINS[0]);
+// (Single-expression recursion: the SAMD core compiles as C++11.)
+constexpr bool lightsPinClash(int i = 0, int j = 1) {
+  return i >= LIGHTS_PIN_COUNT ? false
+         : j >= LIGHTS_PIN_COUNT ? lightsPinClash(i + 1, i + 2)
+         : (LIGHTS_PINS[i] != PIN_NONE && LIGHTS_PINS[i] == LIGHTS_PINS[j]) || lightsPinClash(i, j + 1);
+}
+constexpr bool lightsUsesPin(int pin, int i = 0) {
+  return i < LIGHTS_PIN_COUNT && (LIGHTS_PINS[i] == pin || lightsUsesPin(pin, i + 1));
+}
+static_assert(!lightsPinClash(), "Two settings use the same pin: strip data pins, button pins and STATUS_LED_PIN must all differ");
 #if LIGHTS_BOARD == FEATHER_M0 && BATTERY_MONITOR == BATTERY_VBAT
-static_assert(STRIP_DATA_PIN != 9 && NEXT_BUTTON_PIN != 9 && PREV_BUTTON_PIN != 9 && STATUS_LED_PIN != 9,
-              "Pin 9 is the M0's battery sense input (A7)");
+static_assert(!lightsUsesPin(9), "Pin 9 is the M0's battery sense input (A7)");
+#endif
+#if BATTERY_MONITOR == BATTERY_GAUGE
+static_assert(!lightsUsesPin(SDA) && !lightsUsesPin(SCL), "SDA and SCL are the fuel gauge's I2C pins");
 #endif

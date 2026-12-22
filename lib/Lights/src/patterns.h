@@ -1,12 +1,14 @@
-// The patterns, and the pattern table at the end. Each pattern draws one frame into
-// leds[0 .. numLeds-1] (strip.h); patternStart is when the current pattern was selected.
+// The patterns, in sets (original, Christmas, ring Christmas), and the pattern table at
+// the end. Each pattern draws one frame into leds[0 .. numLeds-1]; patternStart is when
+// the pattern was selected; ring patterns also use ringLeds and ringStart. Those point at the
+// strip being drawn (useStrip(), strip.h), so patterns know nothing about which strip.
+// Keep any state in leds[] (as comet's fading tail does), not in static variables, which
+// would be shared by every strip showing the pattern.
 //
-// To add a Christmas pattern: write its function in the Christmas section and add it at
-// the end of patterns[]. It joins the rotation and gets the next letter automatically.
+// To add a pattern: write its function in its set's section and add it at the end of
+// that set's list in the table. It joins the set's rotation and gets the next letter.
 
 #pragma once
-
-unsigned long patternStart = 0;
 
 // Settings for the original patterns.
 
@@ -317,6 +319,198 @@ void candyShuttle() {
   }
 }
 
+// ---- Ring patterns ----
+// For a strip made of LED rings (STRIP<n>_RING_LEDS each, from LED STRIP<n>_RING_START;
+// set STRIP<n>_PATTERN_SET PATTERNS_RINGS). A ring pattern draws LED k of ring r with
+// ringLed(r, k); k wraps around the ring, so it can be any value. The LEDs before the
+// first ring (a sacrificial pixel) show the rings' average color, and any LEDs after the
+// last whole ring stay dark (finishRings(), run after each ring pattern draws).
+//
+// On a plain strip a ring pattern treats it as rings of 12, from the first LED.
+
+uint16_t ringCount() {
+  return numLeds > ringStart ? (numLeds - ringStart) / ringLeds : 0;
+}
+
+CRGB &ringLed(uint16_t r, int k) {
+  int n = ringLeds;
+  return leds[ringStart + r * n + ((k % n) + n) % n];
+}
+
+// travel() (1/256 LEDs) wrapped to one turn of a ring, so it fits an int32_t at any uptime.
+int32_t ringTravel(uint16_t speed10) {
+  return travel(millis(), speed10) % (ringLeds * 256);
+}
+
+void clearRings() {
+  fill_solid(leds + ringStart, ringCount() * ringLeds, CRGB::Black);
+}
+
+// Adds color c to ring r at position pos (in 1/256 LEDs around the ring; any value),
+// split between the two nearest LEDs so a moving dot glides smoothly.
+void ringDot(uint16_t r, int32_t pos, CRGB c) {
+  int32_t k = pos >= 0 ? pos / 256 : -((-pos + 255) / 256);  // floor
+  uint8_t frac = pos - k * 256;
+  CRGB a = c, b = c;
+  a.nscale8_video(255 - frac);
+  b.nscale8_video(frac);
+  ringLed(r, k) += a;
+  ringLed(r, k + 1) += b;
+}
+
+// Two-color stripes around ring r, `pairs` pairs of them per ring, with soft edges,
+// turned by `shift` (1/256 LEDs).
+void ringStripes(uint16_t r, CRGB a, CRGB b, uint8_t pairs, int32_t shift) {
+  const int32_t period = (int32_t)ringLeds * 256 / pairs;
+  for (int k = 0; k < ringLeds; k++) {
+    int32_t pos = ((int32_t)k * 256 - shift) % period;
+    if (pos < 0) pos += period;
+    uint8_t wave = sin8(pos * 256 / period);
+    int sharp = constrain(((int)wave - 128) * 3 + 128, 0, 255);
+    ringLed(r, k) = blend(a, b, sharp);
+  }
+}
+
+void finishRings() {
+  uint16_t end = ringStart + ringCount() * ringLeds;
+  if (end > numLeds) return;  // (can't happen: ringCount() rounds down)
+  uint32_t sum[3] = {0, 0, 0};
+  for (uint16_t i = ringStart; i < end; i++) {
+    for (int ch = 0; ch < 3; ch++) sum[ch] += leds[i].raw[ch];
+  }
+  uint16_t lit = end - ringStart;
+  CRGB avg = lit ? CRGB(sum[0] / lit, sum[1] / lit, sum[2] / lit) : CRGB::Black;
+  // Never dark, so a working board shows it even with the rings unplugged.
+  const uint8_t FLOOR = 120;
+  uint8_t peak = avg.r > avg.g ? avg.r : avg.g;  // (not max(): it clashes with FastLED's on SAMD)
+  if (avg.b > peak) peak = avg.b;
+  if (peak == 0) avg = CRGB(FLOOR, FLOOR * 3 / 4, FLOOR / 2);  // warm white
+  else if (peak < FLOOR) avg = CRGB(avg.r * FLOOR / peak, avg.g * FLOOR / peak, avg.b * FLOOR / peak);
+  for (uint16_t i = 0; i < ringStart && i < numLeds; i++) leds[i] = avg;
+  for (uint16_t i = end; i < numLeds; i++) leds[i] = CRGB::Black;
+}
+
+// A wreath on each ring: shimmering evergreen with red berries every 4th LED and gold
+// glints coming and going.
+void ringWreath() {
+  uint32_t t = millis();
+  for (uint16_t r = 0; r < ringCount(); r++) {
+    for (int k = 0; k < ringLeds; k++) {
+      CRGB c;
+      if ((k + r) % 4 == 0) {
+        c = XMAS_RED;
+        c.nscale8(190 + scale8(inoise8(r * 700 + k * 90, t / 4), 65));
+      } else {
+        c = XMAS_GREEN;
+        c.nscale8(110 + scale8(inoise8(r * 500 + k * 70, t / 6), 145));
+        c = blend(c, XMAS_GOLD, twinkle(r * 16 + k, t, 60));
+      }
+      ringLed(r, k) = c;
+    }
+  }
+}
+
+// Peppermint candies: red and white swirls turning, neighboring rings in opposite
+// directions, like meshing gears.
+void ringPeppermint() {
+  int32_t shift = ringTravel(25);
+  for (uint16_t r = 0; r < ringCount(); r++) {
+    ringStripes(r, CRGB(255, 255, 255), XMAS_RED, 2, r % 2 ? -shift : shift);
+  }
+}
+
+// A comet chasing around each ring with a fading tail, each ring its own Christmas color,
+// neighbors going opposite ways.
+void ringComets() {
+  static const CRGB colors[] = {XMAS_RED, XMAS_GREEN, XMAS_GOLD, XMAS_BLUE};
+  fadeToBlackBy(leds + ringStart, ringCount() * ringLeds, 50);
+  int32_t pos = ringTravel(90);
+  for (uint16_t r = 0; r < ringCount(); r++) {
+    ringDot(r, (r % 2 ? -pos : pos) + r * 3 * 256, colors[r % 4]);
+  }
+}
+
+// Each ring glows one solid Christmas color; every 2s the colors crossfade over to the
+// next ring along, so they march from ring to ring.
+void ringColorHop() {
+  static const CRGB colors[] = {XMAS_RED, XMAS_GREEN, XMAS_GOLD, XMAS_BLUE, XMAS_WARM_WHITE};
+  const uint32_t STEP_MS = 2000, FADE_MS = 600;
+  uint32_t t = millis() - patternStart, now = millis();
+  uint32_t step = t / STEP_MS, into = t % STEP_MS;
+  uint8_t mix = into < STEP_MS - FADE_MS ? 0 : (into - (STEP_MS - FADE_MS)) * 255 / FADE_MS;
+  for (uint16_t r = 0; r < ringCount(); r++) {
+    uint32_t i = r + 5 * 1000 - step % 5;  // ring r shows what ring r-1 showed last step
+    CRGB c = blend(colors[i % 5], colors[(i - 1) % 5], ease8InOutQuad(mix));
+    for (int k = 0; k < ringLeds; k++) {
+      CRGB p = c;
+      p.nscale8(170 + scale8(inoise8(r * 300 + k * 80, now / 5), 85));
+      ringLed(r, k) = p;
+    }
+  }
+}
+
+// Snowflakes on midnight blue: every other LED is an arm that glows and fades with the
+// rest of its flake (each ring in its own time); the LEDs between glint on their own.
+void ringSnowflakes() {
+  const CRGB SKY = CRGB(0, 0, 30), SNOW = CRGB(200, 220, 255);
+  uint32_t t = millis();
+  for (uint16_t r = 0; r < ringCount(); r++) {
+    uint8_t glow = beatsin8(10, 0, 220, 0, r * 64);
+    for (int k = 0; k < ringLeds; k++) {
+      uint8_t amount = k % 2 == 0 ? glow : twinkle(r * 16 + k, t, 110);
+      ringLed(r, k) = blend(SKY, SNOW, amount);
+    }
+  }
+}
+
+// Each ring fills up one LED at a time in a Christmas color, then empties from where it
+// started, and goes again in the next color. The rings take turns, half a fill apart.
+void ringFillDrain() {
+  static const CRGB colors[] = {XMAS_RED, XMAS_GREEN, XMAS_GOLD, XMAS_BLUE};
+  const uint32_t STEP_MS = 90;
+  uint32_t t = millis() - patternStart;
+  uint32_t n = ringLeds;
+  for (uint16_t r = 0; r < ringCount(); r++) {
+    uint32_t steps = t / STEP_MS + r * (n / 2);
+    uint32_t cycle = steps / (2 * n), i = steps % (2 * n);
+    CRGB c = colors[(cycle + r) % 4];
+    for (uint32_t k = 0; k < n; k++) {
+      bool on = i < n ? k <= i : k > i - n;  // filling: 0..i lit; emptying: past i-n lit
+      ringLed(r, k) = on ? c : CRGB::Black;
+    }
+  }
+}
+
+// Red, green and gold bulbs (one every other LED) orbiting slowly, each glowing on its
+// own, neighboring rings turning opposite ways.
+void ringOrbitingBulbs() {
+  static const CRGB colors[] = {XMAS_RED, XMAS_GREEN, XMAS_GOLD};
+  uint32_t now = millis();
+  int32_t shift = ringTravel(15);
+  uint8_t bulbs = ringLeds / 2;
+  clearRings();
+  for (uint16_t r = 0; r < ringCount(); r++) {
+    for (uint8_t b = 0; b < bulbs; b++) {
+      CRGB c = colors[b % 3];
+      c.nscale8(160 + scale8(inoise8(b * 300 + r * 1000, now / 4), 95));
+      ringDot(r, b * 512 + (r % 2 ? -shift : shift) + r * 128, c);
+    }
+  }
+}
+
+// A wave of light rolls across the rings: each ring swells and dims in turn, red and
+// green alternating, and trades colors while it's dark.
+void ringWave() {
+  uint32_t t = millis() / 8 + 256 * 16;
+  for (uint16_t r = 0; r < ringCount(); r++) {
+    uint32_t phase = t - r * 48;
+    uint8_t level = cubicwave8(phase & 255);  // 0 at each cycle boundary
+    CRGB c = (r + phase / 256) % 2 ? XMAS_GREEN : XMAS_RED;
+    c.nscale8_video(20 + scale8(level, 235));
+    for (int k = 0; k < ringLeds; k++) ringLed(r, k) = c;
+  }
+}
+
 // ---- Pattern table ----
 
 struct Pattern {
@@ -327,7 +521,12 @@ struct Pattern {
                           // current budget is shared by fewer lit LEDs.
 };
 
-Pattern patterns[] = {
+// The sets, in PATTERNS_ORIGINAL, PATTERNS_XMAS, PATTERNS_RINGS order (LightsConfig.h).
+// A new pattern goes at the end of its set's list: it joins that set's rotation and gets
+// the next letter. Patterns are numbered across all sets in this order (saved choices
+// store that number), so add new sets after the last.
+
+const Pattern ORIGINAL_PATTERNS[] = {  // keys 0-9 on any strip
   {"candle", candle, 30},
   {"solid white", solidWhite, 1000},
   {"light blue + light green bands on white", pastelBands, 100},
@@ -338,7 +537,9 @@ Pattern patterns[] = {
   {"comet", comet, 16},
   {"sparkle", sparkle, 16},
   {"breathe", breathe, 16},
-  // Christmas (select with 'A'-'M', rotate with 'x'); keep these last
+};
+
+const Pattern XMAS_PATTERNS[] = {
   {"xmas: twinkling colored bulbs", xmasBulbs, 30},
   {"xmas: candy cane stripes (down)", candyCane, 30},
   {"xmas: snowfall on midnight blue", snowfall, 30},
@@ -353,5 +554,49 @@ Pattern patterns[] = {
   {"xmas: colorful trains (up)", colorTrains, 16, STRIP_SPARSE_BRIGHTNESS},
   {"xmas: candy cane shuttle (up and down)", candyShuttle, 16, STRIP_SPARSE_BRIGHTNESS},
 };
-const uint8_t NUM_PATTERNS = sizeof(patterns) / sizeof(patterns[0]);
-const uint8_t XMAS_FIRST = 10, XMAS_COUNT = NUM_PATTERNS - XMAS_FIRST;
+
+const Pattern RING_PATTERNS[] = {
+  {"rings: wreaths with berries", ringWreath, 30},
+  {"rings: peppermint swirls", ringPeppermint, 16},
+  {"rings: comets", ringComets, 16, STRIP_SPARSE_BRIGHTNESS},
+  {"rings: colors hopping ring to ring", ringColorHop, 16},
+  {"rings: snowflakes", ringSnowflakes, 30},
+  {"rings: fill and empty", ringFillDrain, 16},
+  {"rings: orbiting bulbs", ringOrbitingBulbs, 16},
+  {"rings: red/green wave", ringWave, 16},
+};
+
+struct PatternSet {
+  const char *name;
+  const Pattern *list;
+  uint8_t count;
+  uint8_t first;  // number of its first pattern, counting across all sets
+  bool rings;     // ring patterns: finishRings() runs after each draw
+};
+
+#define LIGHTS_COUNT(list) (sizeof(list) / sizeof(list[0]))
+const uint8_t ORIGINAL_COUNT = LIGHTS_COUNT(ORIGINAL_PATTERNS);
+const uint8_t XMAS_FIRST = ORIGINAL_COUNT, XMAS_COUNT = LIGHTS_COUNT(XMAS_PATTERNS);
+const uint8_t RINGS_FIRST = XMAS_FIRST + XMAS_COUNT, RINGS_COUNT = LIGHTS_COUNT(RING_PATTERNS);
+const uint8_t NUM_PATTERNS = RINGS_FIRST + RINGS_COUNT;
+static_assert(ORIGINAL_COUNT == 10, "keys 0-9 pick the original patterns");
+static_assert(XMAS_COUNT <= 26 && RINGS_COUNT <= 26, "letters A-Z pick a pattern within a set");
+
+const PatternSet PATTERN_SETS[] = {
+    {"original", ORIGINAL_PATTERNS, ORIGINAL_COUNT, 0, false},
+    {"Christmas", XMAS_PATTERNS, XMAS_COUNT, XMAS_FIRST, false},
+    {"ring Christmas", RING_PATTERNS, RINGS_COUNT, RINGS_FIRST, true},
+};
+static_assert(LIGHTS_COUNT(PATTERN_SETS) == PATTERN_SET_COUNT, "a pattern set without a PATTERNS_ name, or the reverse");
+
+const PatternSet &setOf(uint8_t pattern) {
+  for (const PatternSet &set : PATTERN_SETS) {
+    if (pattern < set.first + set.count) return set;
+  }
+  return PATTERN_SETS[0];
+}
+
+const Pattern &patternAt(uint8_t i) {
+  const PatternSet &set = setOf(i);
+  return set.list[i - set.first];
+}

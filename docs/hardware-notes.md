@@ -10,6 +10,13 @@
   (~3.7–4.2V, as on the M0). On a 5V supply (M4, ESP32-S3, s2-black-white), if
   animations glitch, add a ~330Ω series resistor on the data line or a level shifter
   (e.g. 74AHCT125), or a sacrificial pixel near the board (as on s2-black-white).
+- **Several strips on an ESP32 need their own RMT channels.** Adafruit NeoPixel 1.15's
+  ESP32 driver keeps one RMT channel and moves it to whichever pin is showing; the pin
+  it leaves is released (floating) until that strip's next show, an invitation to
+  flicker. So with `STRIP_COUNT` > 1 on an ESP32, `strip.h` sends each strip on its own
+  channel via the core's `rmtInit`/`rmtWrite` (same timing as the library). First run on
+  the ESP32-S2 on 2026-12-21, with strip 1 on the s2-black-white strand and strip 2
+  unconnected. Single-strip boards keep the library's `show()`.
 - **Firmware backups: not needed.** The firmware these boards shipped with doesn't
   matter, so there's no need to back up before flashing. (`backups/`, untracked, only
   has the ESP32-S2's original.)
@@ -78,7 +85,7 @@ What we learned bringing it up (2026-12-10):
 |---|---|
 | Board target (FQBN) | `esp32:esp32:adafruit_feather_esp32s2` |
 | USB IDs | Sketch: Adafruit `239A`, PID `80EB`/`80EC` (UF2 bootloader `00EB`). ROM bootloader: Espressif `303A` |
-| Strip | Data on pin 12 (GPIO12); 5A wall adapter. Adafruit 6026 pebble strand: **BGR** color order (`STRIP_COLOR_ORDER NEO_BGR`), behind a GRB sacrificial pixel on the board |
+| Strips | Two outputs on a shared 5A wall adapter. Strip 1: data on pin 12, button 6, Adafruit 6026 pebble strand with **BGR** color order (`STRIP_COLOR_ORDER NEO_BGR`), behind a GRB sacrificial pixel on the board. Strip 2: data on pin 11, button 5, standard GRB: a sacrificial pixel then four 12-LED rings (49 LEDs), `PATTERNS_RINGS` with `STRIP2_RING_START 1` |
 | Battery | Fuel gauge, same code as the ESP32-S3. This board has a MAX17048 at 0x36 (the original S2 in `feather-esp32s2-ws2812b/` has an LC709203F at 0x0B). Low-battery cutoff off: no battery in use |
 | Bootloader | Hold BOOT, tap RESET, release BOOT; `flash.sh` flashes the merged image with esptool |
 

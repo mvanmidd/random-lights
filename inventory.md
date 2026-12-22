@@ -11,7 +11,7 @@ a single table with these columns (add columns at the end if needed).
 | (unnamed) | Feather ESP32-S3 No PSRAM | 80:53:e0:6b:7d:30 | Dedicated 5V supply; battery attached | 140 | devices/esp32s3-christmas | Christmas lights, 4A limit. Still on the build without pattern saving |
 | m0 | Feather M0 Basic Proto | 92BC5DDB50324130472E3120FF182226 | Battery box (2000mAh LiPo) | 100 | devices/m0 | Christmas lights, 1A limit, pattern button on pin 6 |
 | (unnamed) | Feather ESP32-S2 | ? | ? | 60 | feather-esp32s2-ws2812b | Original patterns, LC709203F fuel gauge (0x0B) |
-| s2-black-white | Feather ESP32-S2 | cc:8d:a2:91:bb:88 | 5A wall adapter | 100 | devices/s2-black-white | Named for its black/white headers. MAX17048 fuel gauge (0x36). STEMMA QT connector removed (a pad tore off); gauge checked OK afterwards on 2026-12-20. Christmas lights, 5A limit, pattern button on pin 6 |
+| s2-black-white | Feather ESP32-S2 | cc:8d:a2:91:bb:88 | 5A wall adapter | 100 + 48 | devices/s2-black-white | Named for its black/white headers. MAX17048 fuel gauge (0x36). STEMMA QT connector removed (a pad tore off); gauge checked OK afterwards on 2026-12-20. Two outputs: strip 1 (pin 12, button 6) is a BGR pebble strand behind a sacrificial pixel; strip 2 (pin 11, button 5) is a sacrificial pixel plus four 12-LED rings (GRB), running the ring patterns. 5A shared |
 
 To fill in a `?` serial: plug the board in (running its sketch, not in the bootloader)
 and run `./inventory.sh`.

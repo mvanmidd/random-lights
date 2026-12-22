@@ -1,60 +1,95 @@
-// Pattern selection and rotation, the battery monitor and low-battery cutoff, buttons,
-// serial commands, and remembering the last choice (REMEMBER_PATTERN).
+// Pattern selection and rotation (per strip), the battery monitor and low-battery cutoff,
+// buttons, and remembering the last choice (REMEMBER_PATTERN). Serial commands: serial.h.
 //
-// Serial (SERIAL_BAUD): digit = pick pattern 0-9, 'A'-'M' = pick Christmas pattern,
-// 'x' = rotate through the Christmas patterns (the default at boot), 'a' = cycle all
-// patterns, 'b' = battery now, 'h' = battery history as CSV, 'c' = clear history,
-// '?' = device settings and current pattern, 'r' = reboot.
+// Each strip rotates through its own pattern set (STRIP_PATTERN_SET), or through every
+// pattern after serial 'a'.
 //
-// Buttons: short press = next (NEXT_BUTTON_PIN) or previous (PREV_BUTTON_PIN) pattern in the
-// current set, which stops rotating; hold BUTTON_LONG_PRESS_MS = resume rotating that set.
+// Buttons (each strip has its own): short press = next (NEXT_BUTTON_PIN) or previous
+// (PREV_BUTTON_PIN) pattern in what it's rotating through, which stops rotating; hold
+// BUTTON_LONG_PRESS_MS = resume rotating; hold CALIBRATE_HOLD_MS = calibrate the strip's
+// LED count (calibrate.h).
 
 #pragma once
 
 // ---- Current pattern and rotation ----
 
-uint8_t current = XMAS_FIRST;
-// Auto-cycle runs through patterns cycleFirst .. cycleFirst + cycleCount - 1.
-bool autoCycle = true;
-uint8_t cycleFirst = XMAS_FIRST, cycleCount = XMAS_COUNT;
-unsigned long cycleMs = XMAS_CYCLE_MS;
-
-void selectPattern(uint8_t i) {
-  current = i % NUM_PATTERNS;
-  patternStart = millis();
-  fill_solid(leds, STRIP_MAX_LEDS, CRGB::Black);
+void selectPattern(LightStrip &s, uint8_t i) {
+  s.current = i % NUM_PATTERNS;
+  s.patternStart = millis();
+  fill_solid(s.leds, STRIP_MAX_LEDS, CRGB::Black);
   if (!usbConnected) return;  // see sampleBattery()
+  printStripPrefix(s);
   Serial.print("pattern ");
-  Serial.print(current);
+  Serial.print(s.current);
   Serial.print(": ");
-  Serial.println(patterns[current].name);
+  Serial.println(patternAt(s.current).name);
 }
 
-bool inSet(uint8_t i) {
-  return i >= cycleFirst && i < cycleFirst + cycleCount;
+const PatternSet &ownSet(const LightStrip &s) {
+  return PATTERN_SETS[s.patternSet];
 }
 
-// The pattern after the current one within the rotation set (the set's first pattern if
-// the current one was picked from outside it).
-uint8_t nextInSet() {
-  if (!inSet(current)) return cycleFirst;
-  return cycleFirst + (current - cycleFirst + 1) % cycleCount;
+// What the strip rotates through: patterns cycleFirst() .. cycleFirst() + cycleCount() - 1.
+uint8_t cycleFirst(const LightStrip &s) {
+  return s.cycleAll ? 0 : ownSet(s).first;
 }
 
-// The pattern before the current one within the rotation set (the set's last pattern if
-// the current one was picked from outside it).
-uint8_t prevInSet() {
-  if (!inSet(current)) return cycleFirst + cycleCount - 1;
-  return cycleFirst + (current - cycleFirst + cycleCount - 1) % cycleCount;
+uint8_t cycleCount(const LightStrip &s) {
+  return s.cycleAll ? NUM_PATTERNS : ownSet(s).count;
 }
 
-void startRotation(bool xmas) {
-  autoCycle = true;
-  cycleFirst = xmas ? XMAS_FIRST : 0;
-  cycleCount = xmas ? XMAS_COUNT : NUM_PATTERNS;
-  cycleMs = xmas ? XMAS_CYCLE_MS : CYCLE_MS;
-  selectPattern(cycleFirst);
-  if (usbConnected) Serial.println(xmas ? "rotating Christmas patterns" : "auto-cycle on (all patterns)");
+unsigned long cycleMs(const LightStrip &s) {
+  return s.cycleAll ? CYCLE_MS : XMAS_CYCLE_MS;
+}
+
+bool inSet(const LightStrip &s, uint8_t i) {
+  return i >= cycleFirst(s) && i < cycleFirst(s) + cycleCount(s);
+}
+
+// The pattern after the current one within what the strip rotates through (the first
+// one if the current one was picked from outside it).
+uint8_t nextInSet(const LightStrip &s) {
+  if (!inSet(s, s.current)) return cycleFirst(s);
+  return cycleFirst(s) + (s.current - cycleFirst(s) + 1) % cycleCount(s);
+}
+
+// The pattern before the current one within what the strip rotates through (the last
+// one if the current one was picked from outside it).
+uint8_t prevInSet(const LightStrip &s) {
+  if (!inSet(s, s.current)) return cycleFirst(s) + cycleCount(s) - 1;
+  return cycleFirst(s) + (s.current - cycleFirst(s) + cycleCount(s) - 1) % cycleCount(s);
+}
+
+void setRotation(LightStrip &s, bool all) {
+  s.autoCycle = true;
+  s.cycleAll = all;
+}
+
+// Starts rotating the strip's own pattern set, or every pattern.
+void startRotation(LightStrip &s, bool all) {
+  setRotation(s, all);
+  selectPattern(s, cycleFirst(s));
+  if (!usbConnected) return;
+  printStripPrefix(s);
+  if (all) {
+    Serial.println("auto-cycle on (all patterns)");
+  } else {
+    Serial.print("rotating ");
+    Serial.print(ownSet(s).name);
+    Serial.println(" patterns");
+  }
+}
+
+// Holds pattern i (stops rotating).
+void holdPattern(LightStrip &s, uint8_t i) {
+  s.autoCycle = false;
+  selectPattern(s, i);
+}
+
+// The boot state: rotating the strip's own pattern set from the first.
+void beginPatterns(LightStrip &s) {
+  setRotation(s, false);
+  selectPattern(s, ownSet(s).first);
 }
 
 // ---- Battery ----
@@ -85,7 +120,7 @@ void sampleBattery() {
   else if (lowReadings >= LOW_READINGS_TO_CUTOFF) lowBattery = true;
   else if (latest.volts > RESUME_BATTERY_V) lowBattery = false;
   if (lowBattery != wasLow && usbConnected)
-    Serial.println(lowBattery ? "LOW BATTERY: strip off" : "battery OK: strip back on");
+    Serial.println(lowBattery ? "LOW BATTERY: strips off" : "battery OK: strips back on");
 }
 
 // Every 3s: N short blinks for the charge level (inverted on USB).
@@ -101,126 +136,74 @@ void showBatteryLed() {
 // ---- Remembering the last choice (REMEMBER_PATTERN) ----
 // Saved only when someone chooses (button or serial), never on automatic rotation, and
 // only after SAVE_DELAY_MS without another choice, so tapping through patterns costs one
-// write. Skipped if nothing changed.
+// write. Skipped if nothing changed. All strips' choices are stored in one record.
 
-bool choicePending = false;
-unsigned long choiceAt = 0;
-
-void noteChoice() {
-  choicePending = true;
-  choiceAt = millis();
+void noteChoice(LightStrip &s) {
+  s.choicePending = true;
+  s.choiceAt = millis();
 }
 
 #if REMEMBER_PATTERN
 struct SavedChoice {
   uint32_t magic;   // SAVED_MAGIC when valid (storage reads as zeros when nothing's saved)
-  uint8_t mode;     // 0 = fixed pattern, 1 = rotate Christmas, 2 = rotate all
+  uint8_t mode;     // 0 = fixed pattern, 1 = rotate the strip's own set (was: Christmas), 2 = rotate all
   uint8_t pattern;  // for mode 0
 };
+// With one strip, this has the same layout as the single SavedChoice that firmware
+// before multi-strip support saved, so a saved choice carries over.
+struct SavedChoices {
+  SavedChoice strip[STRIP_COUNT];
+};
 const uint32_t SAVED_MAGIC = 0x58A5C001;
-DEFINE_SAVED(choice, SavedChoice);
+DEFINE_SAVED(choice, SavedChoices);
 
-void saveChoiceIfDue() {
-  if (!choicePending || millis() - choiceAt < SAVE_DELAY_MS) return;
-  choicePending = false;
-  SavedChoice c = {SAVED_MAGIC, 0, current};
-  if (autoCycle) c.mode = cycleFirst == XMAS_FIRST ? 1 : 2;
-  SavedChoice old = choice.read();
+void saveChoiceIfDue(LightStrip &s) {
+  if (!s.choicePending || millis() - s.choiceAt < SAVE_DELAY_MS) return;
+  s.choicePending = false;
+  SavedChoice c = {SAVED_MAGIC, 0, s.current};
+  if (s.autoCycle) c.mode = s.cycleAll ? 2 : 1;
+  SavedChoices all = choice.read();
+  SavedChoice &old = all.strip[s.number - 1];
   if (old.magic == c.magic && old.mode == c.mode && (c.mode != 0 || old.pattern == c.pattern)) return;
-  choice.write(c);
-  if (usbConnected) Serial.println("saved pattern choice");
+  old = c;
+  choice.write(all);
+  if (!usbConnected) return;
+  printStripPrefix(s);
+  Serial.println("saved pattern choice");
 }
 
-void restoreChoice() {
-  SavedChoice c = choice.read();
+void restoreChoice(LightStrip &s) {
+  SavedChoice c = choice.read().strip[s.number - 1];
   if (c.magic != SAVED_MAGIC) return;
-  if (c.mode == 1 || c.mode == 2) {
-    startRotation(c.mode == 1);
-  } else if (c.mode == 0 && c.pattern < NUM_PATTERNS) {
-    autoCycle = false;
-    selectPattern(c.pattern);
-  }
+  if (c.mode == 1 || c.mode == 2) startRotation(s, c.mode == 2);
+  else if (c.mode == 0 && c.pattern < NUM_PATTERNS) holdPattern(s, c.pattern);
 }
 #else
-void saveChoiceIfDue() { choicePending = false; }
-void restoreChoice() {}
+void saveChoiceIfDue(LightStrip &s) { s.choicePending = false; }
+void restoreChoice(LightStrip &) {}
 #endif
 
 // ---- Buttons ----
 
-enum ButtonEvent {
-  BUTTON_NONE,
-  BUTTON_DOWN,   // pressed (debounced); pressedAt() is when the contact closed
-  BUTTON_SHORT,  // released before BUTTON_LONG_PRESS_MS
-  BUTTON_LONG,   // released after BUTTON_LONG_PRESS_MS, before CALIBRATE_HOLD_MS
-  BUTTON_HOLD,   // held CALIBRATE_HOLD_MS (fires while held; its release reports nothing)
-};
-
-// A debounced button. Call update() every loop; it returns at most one event.
-class Button {
- public:
-  explicit Button(int pin) : pin_(pin) {}
-
-  void begin() {
-    if (pin_ != PIN_NONE) pinMode(pin_, BUTTON_WIRING == BUTTON_TO_GND ? INPUT_PULLUP : INPUT_PULLDOWN);
-  }
-
-  ButtonEvent update() {
-    if (pin_ == PIN_NONE) return BUTTON_NONE;
-    bool raw = digitalRead(pin_) == (BUTTON_WIRING == BUTTON_TO_GND ? LOW : HIGH);
-    if (raw != lastRaw_) {
-      lastRaw_ = raw;
-      changedAt_ = millis();
-    }
-    if (millis() - changedAt_ >= BUTTON_DEBOUNCE_MS && raw != pressed_) {
-      pressed_ = raw;
-      if (pressed_) {
-        pressedAt_ = changedAt_;  // when the contact closed, not when debouncing finished
-        holdFired_ = false;
-        return BUTTON_DOWN;
-      }
-      if (holdFired_) return BUTTON_NONE;
-      return changedAt_ - pressedAt_ >= BUTTON_LONG_PRESS_MS ? BUTTON_LONG : BUTTON_SHORT;
-    }
-    if (pressed_ && !holdFired_ && CALIBRATE_HOLD_MS > 0 && millis() - pressedAt_ >= CALIBRATE_HOLD_MS) {
-      holdFired_ = true;
-      return BUTTON_HOLD;
-    }
-    return BUTTON_NONE;
-  }
-
-  // The current press's release reports nothing (for presses used by calibration).
-  void ignoreRelease() { holdFired_ = true; }
-
-  bool isDown() const { return pressed_; }
-  unsigned long pressedAt() const { return pressedAt_; }
-
- private:
-  int pin_;
-  bool lastRaw_ = false, pressed_ = false, holdFired_ = false;
-  unsigned long changedAt_ = 0, pressedAt_ = 0;
-};
-
-Button nextButton(NEXT_BUTTON_PIN), prevButton(PREV_BUTTON_PIN);
+void startCalibration(LightStrip &s);  // calibrate.h
 
 void beginButtons() {
-  nextButton.begin();
-  prevButton.begin();
+  for (LightStrip &s : strips) {
+    s.next.begin();
+    s.prev.begin();
+  }
 }
 
-void startCalibration();  // calibrate.h
-
-// Normal operation (calibration reads the buttons itself while it runs).
-void handleButtons() {
-  ButtonEvent next = nextButton.update(), prev = prevButton.update();
+// Normal operation (calibration reads its strip's buttons itself while it runs).
+void handleButtons(LightStrip &s) {
+  ButtonEvent next = s.next.update(), prev = s.prev.update();
   if (next == BUTTON_SHORT || prev == BUTTON_SHORT) {
-    autoCycle = false;
-    selectPattern(next == BUTTON_SHORT ? nextInSet() : prevInSet());
-    noteChoice();
+    holdPattern(s, next == BUTTON_SHORT ? nextInSet(s) : prevInSet(s));
+    noteChoice(s);
   } else if (next == BUTTON_LONG || prev == BUTTON_LONG) {
-    startRotation(cycleFirst == XMAS_FIRST);
-    noteChoice();
+    startRotation(s, s.cycleAll);
+    noteChoice(s);
   } else if (next == BUTTON_HOLD || prev == BUTTON_HOLD) {
-    startCalibration();
+    startCalibration(s);
   }
 }

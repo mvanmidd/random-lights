@@ -2,9 +2,10 @@
 
 WS2812B LED strip controllers on Adafruit Feather boards, built and flashed from the
 command line with `arduino-cli` (no Arduino IDE). The boards run Christmas lights: 13
-Christmas patterns in rotation (plus the 10 originals), a pattern button, serial
-commands, battery monitoring, LED count calibration with the button, and they remember
-the last chosen pattern across power-downs.
+Christmas patterns in rotation (plus the 10 originals, and 8 for strips made of LED
+rings), up to 4 strips per board, a pattern button per strip, serial commands, battery
+monitoring, LED count calibration with the button, and they remember the last chosen
+pattern across power-downs.
 
 ## Layout
 
@@ -24,7 +25,7 @@ the last chosen pattern across power-downs.
 | `m4-teddy-tree` | Feather M4 Express | 130 LEDs, 5A wall adapter, button on pin 6; in a kid's room |
 | `m0` | Feather M0 Basic Proto | 100 LEDs, 1A, battery box (2000mAh), button on pin 6 |
 | `esp32s3-christmas` | Feather ESP32-S3 (No PSRAM) | 140 LEDs, 4A dedicated 5V supply, battery attached |
-| `s2-black-white` | Feather ESP32-S2 | 100 LEDs, 5A wall adapter, button on pin 6, no battery |
+| `s2-black-white` | Feather ESP32-S2 | Two outputs: a 100-LED strand (pin 12, button 6) and four 12-LED rings running the ring patterns (pin 11, button 5); 5A wall adapter shared, no battery |
 
 One-time setup: `brew install arduino-cli`, then install the cores (`adafruit:samd`,
 `esp32:esp32`) and libraries (FastLED, Adafruit NeoPixel, Adafruit MAX1704X,
@@ -36,14 +37,15 @@ FlashStorage) with `arduino-cli core install` / `lib install`.
 ./flash.sh m4-teddy-tree        # compile + upload a device (waits up to 60s for the board)
 REMEMBER_PATTERN=0 ./flash.sh m4-teddy-tree   # same, without remembering the pattern
 COMPILE_ONLY=1 ./flash.sh m0        # just build
-./send.sh x                     # rotate the Christmas patterns (default at boot, 30s each)
-./send.sh K                     # hold one Christmas pattern (A-M)
+./send.sh x                     # rotate the strip's pattern set (default at boot, 30s each)
+./send.sh K                     # hold a pattern from the strip's set (Christmas: A-M; rings: A-H)
 ./send.sh 3                     # hold original pattern 0-9
-./send.sh a                     # cycle all 23 patterns, 10s each
+./send.sh a                     # cycle every pattern (all sets), 10s each
 ./send.sh '?'                   # device name, settings, current pattern
 ./send.sh r                     # reboot (e.g. to check what's restored)
 ./send.sh b                     # battery now ('h' = history CSV, 'c' = clear history)
 ./send.sh k                     # calibrate the LED count ('p' = press, 'l' = forget the count)
+./send.sh s2K                   # several strips: send what follows to strip 2 only (s0 = all)
 ./monitor.sh 15                 # watch serial for 15s (battery prints every 10s on USB)
 ```
 
@@ -81,8 +83,10 @@ Every setting, with its default, is in `lib/Lights/src/LightsConfig.h`. The main
 | `STRIP_DATA_PIN` | required | Strip data pin (silkscreen number) |
 | `STRIP_LEDS` | required | Number of LEDs, until calibrated (see below) |
 | `STRIP_MAX_LEDS` | 300 | Longest strip calibration can measure (sets the buffer size) |
-| `STRIP_MILLIAMPS` | required | Current budget; LEDs dim automatically to stay under it |
+| `STRIP_MILLIAMPS` | required | Current budget (for all strips together); LEDs dim automatically to stay under it |
 | `STRIP_BRIGHTNESS` / `STRIP_SPARSE_BRIGHTNESS` | 64 / 255 | Brightness for dense patterns / mostly-dark ones (trains) |
+| `STRIP_PATTERN_SET` | `PATTERNS_XMAS` | What the strip rotates through and the letters pick: `PATTERNS_XMAS`, `PATTERNS_RINGS` or `PATTERNS_ORIGINAL` (see Patterns) |
+| `STRIP_RING_LEDS` / `STRIP_RING_START` | 12 / 0 | For ring patterns: LEDs per ring, and LEDs before the first ring (1 for a sacrificial pixel) |
 | `STRIP_COLOR_ORDER` | `NEO_GRB` | NeoPixel color order, e.g. `NEO_BGR`. If colors are wrong, flash `tools/colororder` to find it |
 | `NEXT_BUTTON_PIN` | none | Button: short press = next pattern (see Buttons) |
 | `PREV_BUTTON_PIN` | none | Optional second button: short press = previous pattern |
@@ -91,16 +95,51 @@ Every setting, with its default, is in `lib/Lights/src/LightsConfig.h`. The main
 | `STATUS_LED_PIN` | 13 | Battery-level blinks; `PIN_NONE` to disable |
 | `BATTERY_MONITOR` | by board | `BATTERY_VBAT` (M0/M4: VBAT divider on `BATTERY_VBAT_PIN`), `BATTERY_GAUGE` (ESP32-S2/S3 fuel gauge), `BATTERY_NONE` |
 | `STRIP_BATTERY_CUTOFF` | 1 | Turn the strip off when the battery runs low (only if the strip runs from the battery) |
+| `STRIP_COUNT` | 1 | Number of strips, 1-4 (see Several strips) |
 | `REMEMBER_PATTERN` | 1 | Restore the last chosen pattern at power-up (`REMEMBER_PATTERN=0 ./flash.sh` overrides) |
 | `XMAS_CYCLE_MS` | 30000 | Time per pattern in the Christmas rotation |
 | `DEVICE_NAME` | "(unnamed)" | Shown at boot and by `?`; match `inventory.md` |
 
-Pin clashes (a button on the data pin, anything on the M0's pin 9 battery sense) are
-caught at compile time.
+Pin clashes (two settings on the same pin, anything on the M0's pin 9 battery sense or
+the ESP32 fuel gauge's SDA/SCL) are caught at compile time.
 
 **New board:** copy a device folder to `devices/<new-name>/`, rename the `.ino` to
 `<new-name>.ino` (Arduino requires the names to match), edit the settings, `./flash.sh
 <new-name>`, and add it to `inventory.md`.
+
+## Several strips (`STRIP_COUNT`)
+
+A board can drive up to 4 strips. Each has its own data pin, button, LED count (calibrated
+separately) and pattern. Strip 1 uses the settings above; strip n has the same settings
+with a `STRIP<n>_` prefix: `STRIP2_DATA_PIN`, `STRIP2_NEXT_BUTTON_PIN`,
+`STRIP2_PREV_BUTTON_PIN`, `STRIP2_LEDS`, `STRIP2_COLOR_ORDER`, `STRIP2_PATTERN_SET`,
+`STRIP2_RING_LEDS`, `STRIP2_RING_START`.
+
+```cpp
+#define STRIP_DATA_PIN 12      // strip 1
+#define NEXT_BUTTON_PIN 6
+#define STRIP_COUNT 2          // strip 2: data on 11, button on 5 (the defaults)
+#define STRIP_MILLIAMPS 5000   // shared by both strips
+```
+
+- **Default pins:** strip 2 is one pin below strip 1 (data `STRIP_DATA_PIN - 1`, button
+  `NEXT_BUTTON_PIN - 1`); its other settings default to strip 1's, except
+  `STRIP2_RING_START` (0). **Strips 3
+  and 4 have no default pins**: one lower again would put buttons on pins 4 and 3,
+  which are the I2C pins (fuel gauge) on the ESP32 Feathers and aren't on the M0/M4
+  headers, so set `STRIP3_DATA_PIN` and `STRIP3_NEXT_BUTTON_PIN` (and 4) yourself.
+- **Current:** `STRIP_MILLIAMPS` is the total. Each frame it's split between the strips in
+  proportion to what each would draw, so a strip showing trains leaves more for the others.
+- **Buttons** act on their own strip only. One strip calibrates at a time (whichever
+  button started it); the others keep running.
+- **Serial:** commands go to every strip until `s<n>` picks one: `./send.sh s2K` holds
+  pattern K on strip 2, `./send.sh s2k` calibrates strip 2, `s0` goes back to all. The
+  pick lasts until the next `s` or a reboot. `?` lists every strip.
+- **Memory:** each strip takes about 1.8KB of RAM at `STRIP_MAX_LEDS` 300. Fine on the
+  ESP32s; on the M0 four strips leave ~5KB free (lower `STRIP_MAX_LEDS` if it gets tight).
+- **ESP32 output:** with more than one strip, each strip gets its own RMT channel
+  instead of Adafruit NeoPixel's `show()`, whose ESP32 driver moves one shared channel
+  from pin to pin and leaves the others floating (see `strip.h`).
 
 ## Buttons
 
@@ -112,6 +151,8 @@ BUTTON_TO_GND`). Never make a button pin an output: a press would short it.
 - **Hold 1s, then release:** resume rotating that set. (It acts on release, so it can
   tell this apart from the 3s hold.)
 - **Hold 3s:** calibrate the LED count (below). The first 10 LEDs start flashing; let go.
+
+With several strips, each strip's buttons act on that strip only.
 
 ## Calibrating the LED count
 
@@ -137,10 +178,27 @@ so calibrate again.
 `./send.sh '?'` shows the count and whether it's calibrated. **Flashing new firmware
 forgets it**, and so does `./send.sh l`. On the M0/M4, the storage is part of the
 program image, so every upload clears it. The ESP32-S2/S3 store it with a firmware ID and
-ignores it once the firmware changes. Over serial, `k` starts calibration and `p` acts as
-a press, for a board without a button.
+ignore it once the firmware changes. Over serial, `k` starts calibration and `p` acts as
+a press, for a board without a button. With several strips, each has its own count:
+pick the strip first (`./send.sh s2k`).
 
 ## Patterns
+
+Patterns come in **pattern sets**. Each strip has one (`STRIP_PATTERN_SET`,
+`STRIP2_PATTERN_SET`, ...): it rotates through that set, the letter keys pick from it
+(`A` = its first pattern), and the buttons step through it. Digits `0`-`9` pick the
+originals on any strip, and `a` cycles every pattern in every set.
+
+| Set | Patterns | For |
+|---|---|---|
+| `PATTERNS_XMAS` (the default) | Christmas, `A`-`M` (below) | strips and strings |
+| `PATTERNS_RINGS` | Ring Christmas, `A`-`H` (below) | strips made of LED rings |
+| `PATTERNS_ORIGINAL` | The 10 originals | |
+
+With two strips on different sets, one letter means a different pattern on each: on
+s2-black-white, `./send.sh C` shows snowfall on strip 1 and comets on the rings.
+
+### Christmas (`PATTERNS_XMAS`)
 
 | Key | Pattern |
 |---|---|
@@ -164,8 +222,29 @@ board. The stripes and trains were added because the son loves `B` as "trains go
 and down the tree". Trains leave most LEDs dark, so they run at `STRIP_SPARSE_BRIGHTNESS`
 and the current limit decides how bright they really get. Train length, spacing, speed
 (tenths of an LED per second) and colors are the arguments to `addTrains()` and
-`stripes()` in each pattern function in `lib/Lights/src/patterns.h`. New Christmas
-patterns go at the end of `patterns[]`: they join the rotation and get the next letter.
+`stripes()` in each pattern function in `lib/Lights/src/patterns.h`. A new pattern goes
+at the end of its set's list in the table there: it joins the set's rotation and gets the
+next letter.
+
+### Ring Christmas (`PATTERNS_RINGS`)
+
+For a strip made of LED rings: `STRIP<n>_RING_LEDS` per ring (12), starting at LED
+`STRIP<n>_RING_START`. Set the strip's LED count to cover every ring (and calibrate it
+like any strip). The LEDs before the first ring, such as a sacrificial pixel, show the
+rings' average color, never fully dark, so you can tell the board is running even with
+the rings unplugged. Other patterns (digits, `a`) treat the strip as one line,
+sacrificial pixel included.
+
+| Key | Pattern |
+|---|---|
+| `A` | Wreaths: shimmering evergreen with red berries every 4th LED and gold glints |
+| `B` | Peppermint swirls: red and white turning, neighboring rings in opposite directions, like gears |
+| `C` | Comets: one per ring, each its own Christmas color, with fading tails, neighbors going opposite ways |
+| `D` | Colors hopping: each ring a solid Christmas color, crossfading on to the next ring every 2s |
+| `E` | Snowflakes: arms glowing and fading (each ring in its own time) on midnight blue, with glints between |
+| `F` | Fill and empty: each ring fills one LED at a time in a Christmas color, then empties; rings take turns |
+| `G` | Orbiting bulbs: red, green and gold bulbs gliding slowly around, neighboring rings opposite ways |
+| `H` | Red/green wave: rings swell and dim in turn, trading red and green while dark |
 
 ## Remembering the pattern (`REMEMBER_PATTERN`)
 
@@ -177,6 +256,8 @@ one flash write; it skips the write if nothing changed.
 - M0/M4: stored in the chip's program flash (FlashStorage). **Reflashing clears it.**
   The calibrated LED count is stored the same way, separately.
 - ESP32-S2/S3: stored in NVS (Preferences), which survives reflashing.
+- With several strips, each strip's choice is remembered. On the ESP32s, adding strips
+  keeps strip 1's saved choice; going back to fewer strips forgets all of them.
 
 ## Battery
 
