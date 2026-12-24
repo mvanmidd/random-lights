@@ -26,7 +26,7 @@ pattern across power-downs.
 | `m0` | Feather M0 Basic Proto | A sacrificial pixel + four 12-LED rings on the ring patterns (49 LEDs), 1A, battery box (2000mAh), button on pin 6 |
 | `esp32s3-christmas` | Feather ESP32-S3 (No PSRAM) | 140 LEDs, 4A dedicated 5V supply, battery attached |
 | `s2-black-white` | Feather ESP32-S2 | Two outputs: a 100-LED strand (pin 12, button 6) and a standard GRB strip (pin 11, button 5), both on the Christmas patterns; 5A wall adapter shared, no battery |
-| `huzzah32-black` | HUZZAH32 ESP32 Feather | NeoPixel FeatherWing (8 x 4 grid, data on pad 12) running the matrix patterns; tree topper or ornament on USB, 500mA, no buttons |
+| `huzzah32-black` | HUZZAH32 ESP32 Feather | NeoPixel FeatherWing (8 x 4 grid, data on pad 12) standing on end (4 wide x 8 tall), running the tall matrix patterns; tree topper on USB, 500mA, no buttons |
 | `rp2040-green` | Feather RP2040 | Unused (the FeatherWing moved to huzzah32-black); its sketch drives the wing from the D6 pad = GPIO8 |
 
 One-time setup: `brew install arduino-cli`, then install the cores (`adafruit:samd`,
@@ -42,7 +42,7 @@ FlashStorage) with `arduino-cli core install` / `lib install`.
 REMEMBER_PATTERN=0 ./flash.sh m4-teddy-tree   # same, without remembering the pattern
 COMPILE_ONLY=1 ./flash.sh m0        # just build
 ./send.sh x                     # rotate the strip's pattern set (default at boot, 30s each)
-./send.sh K                     # hold a pattern from the strip's set (Christmas: A-M; rings: A-H; matrix: A-J)
+./send.sh K                     # hold a pattern from the strip's set (Christmas: A-M; rings: A-H; matrix: A-J, or A-M on a tall grid)
 ./send.sh 3                     # hold original pattern 0-9
 ./send.sh a                     # cycle every pattern (all sets), 10s each
 ./send.sh '?'                   # device name, settings, current pattern
@@ -96,7 +96,7 @@ Every setting, with its default, is in `lib/Lights/src/LightsConfig.h`. The main
 | `STRIP_RING_LEDS` / `STRIP_RING_START` | 12 / 0 | For ring patterns: LEDs per ring, and LEDs before the first ring (1 for a sacrificial pixel) |
 | `MATRIX_WIDTH` / `MATRIX_HEIGHT` | 8 / 4 | For matrix patterns: LEDs per row as wired, and rows (one layout for all strips) |
 | `MATRIX_SERPENTINE` / `MATRIX_ROTATION` | 0 / 0 | Every other row wired backwards; how far the grid is turned clockwise (0/90/180/270) from LED 0's row on top |
-| `MATRIX_TEXT` | `"MERRY CHRISTMAS"` | The scrolling text pattern's message (A-Z, space, `!`, `~` = heart) |
+| `MATRIX_TEXT` | `"MERRY CHRISTMAS"` | The scrolling text pattern's message, wide grids only (A-Z, space, `!`, `~` = heart) |
 | `STRIP_COLOR_ORDER` | `NEO_GRB` | NeoPixel color order, e.g. `NEO_BGR`. If colors are wrong, flash `tools/colororder` to find it |
 | `NEXT_BUTTON_PIN` | none | Button: short press = next pattern (see Buttons) |
 | `PREV_BUTTON_PIN` | none | Optional second button: short press = previous pattern |
@@ -203,7 +203,7 @@ originals on any strip, and `a` cycles every pattern in every set.
 |---|---|---|
 | `PATTERNS_XMAS` (the default) | Christmas, `A`-`M` (below) | strips and strings |
 | `PATTERNS_RINGS` | Ring Christmas, `A`-`H` (below) | strips made of LED rings |
-| `PATTERNS_MATRIX` | Matrix Christmas, `A`-`J` (below) | grids, such as the NeoPixel FeatherWing |
+| `PATTERNS_MATRIX` | Matrix Christmas, `A`-`J`, or `A`-`M` on a tall grid (below) | grids, such as the NeoPixel FeatherWing |
 | `PATTERNS_ORIGINAL` | The 10 originals | |
 
 With two strips on different sets, one letter means a different pattern on each: with
@@ -263,8 +263,11 @@ sacrificial pixel included.
 For a grid of LEDs in rows: `MATRIX_WIDTH` x `MATRIX_HEIGHT` (8 x 4 for the NeoPixel
 FeatherWing), LED 0 starting the first row. The patterns draw a picture with "up" at LED
 0's row; if the snow falls sideways or the text reads backwards, set `MATRIX_ROTATION`
-(clockwise turns of 90). With `MATRIX_ROTATION` 90 or 270 the picture is 4 wide and 8
-tall, standing up like a tree topper.
+(clockwise turns of 90). With `MATRIX_ROTATION` 90 or 270 the FeatherWing's picture is 4
+wide and 8 tall, standing up like a tree topper. A grid taller than it's wide gets its own
+list, further below.
+
+On a wide grid:
 
 | Key | Pattern |
 |---|---|
@@ -278,6 +281,28 @@ tall, standing up like a tree topper.
 | `H` | Ornaments popping: rings of Christmas colors swelling out from spots and fading |
 | `I` | Red, gold and green melting into each other |
 | `J` | Scrolling text: `MATRIX_TEXT` ("MERRY CHRISTMAS") in alternating red and green letters |
+
+On a tall grid (as on huzzah32-black), the text doesn't fit, so pictures take its place.
+`B`, `G`, `H` and `I` are the same as above; the rest are redrawn or new:
+
+| Key | Pattern |
+|---|---|
+| `A` | Spinning star: four points, the upright ones long, turning about its vertical axis |
+| `B` | Snowfall |
+| `C` | Candy cane: the diagonal stripes climb |
+| `D` | Two peppermint pinwheels, stacked, turning opposite ways |
+| `E` | Glass bauble, with the glint sweeping from top to bottom |
+| `F` | Christmas tree: a star, green branches with glowing bulbs, and a trunk |
+| `G` | Yule log |
+| `H` | Ornaments popping |
+| `I` | Red, gold and green melting into each other |
+| `J` | Pictures scrolling up, each stopping for a look: candy cane, stocking, snowman, present, bell |
+| `K` | Candle: a striped stick in a gold holder, its flame swaying and flickering |
+| `L` | Fireworks: a gold rocket climbs, then bursts in Christmas colors |
+| `M` | Red and green ribbons winding up around an invisible pole |
+
+The pictures are strings of color letters in `matrixPictures()` in
+`lib/Lights/src/patterns_matrix.h`, so they're easy to change or add to.
 
 ## Remembering the pattern (`REMEMBER_PATTERN`)
 

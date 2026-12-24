@@ -570,6 +570,22 @@ const Pattern RING_PATTERNS[] = {
 };
 
 const Pattern MATRIX_PATTERNS[] = {
+#if MATRIX_TALL
+  // Same letters as the wide list, with tall versions, then four more in place of the text.
+  {"matrix: spinning star", matrixTallStar, 16},
+  {"matrix: snowfall", matrixSnow, 16},
+  {"matrix: candy cane stripes (climbing)", matrixCandyCane, 16},
+  {"matrix: stacked peppermints", matrixPeppermintStack, 16},
+  {"matrix: glass bauble", matrixBauble, 16},
+  {"matrix: Christmas tree", matrixTree, 16},
+  {"matrix: yule log fire", matrixFire, 16},
+  {"matrix: ornaments popping", matrixBursts, 16, STRIP_SPARSE_BRIGHTNESS},
+  {"matrix: red, gold and green melting", matrixPlasma, 30},
+  {"matrix: pictures", matrixPictures, 16},
+  {"matrix: candle", matrixCandle, 16},
+  {"matrix: fireworks", matrixFireworks, 16, STRIP_SPARSE_BRIGHTNESS},
+  {"matrix: winding ribbons", matrixRibbons, 16},
+#else
   {"matrix: tree-topper star", matrixStar, 16},
   {"matrix: snowfall", matrixSnow, 16},
   {"matrix: candy cane stripes", matrixCandyCane, 16},
@@ -580,6 +596,7 @@ const Pattern MATRIX_PATTERNS[] = {
   {"matrix: ornaments popping", matrixBursts, 16, STRIP_SPARSE_BRIGHTNESS},
   {"matrix: red, gold and green melting", matrixPlasma, 30},
   {"matrix: scrolling text", matrixText, 16},
+#endif
 };
 
 struct PatternSet {

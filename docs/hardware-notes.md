@@ -85,7 +85,7 @@ What we learned bringing it up (2026-12-10):
 |---|---|
 | Board target (FQBN) | `esp32:esp32:featheresp32` (the original ESP32) |
 | USB | Through a Silicon Labs CP2104 serial chip: VID `10C4`, PID `EA60` (newer boards: WCH CH9102, `1A86`/`55D4`). Port `/dev/cu.usbserial-<serial>`. The serial number is the CP2104's |
-| LEDs | NeoPixel FeatherWing, 4 x 8, 500mA. Data on pad **12** = GPIO12 (set with the wing's solder bridges) |
+| LEDs | NeoPixel FeatherWing, 4 x 8, 500mA. Data on pad **12** = GPIO12 (set with the wing's solder bridges). Mounted on end, column 0 at the bottom: `MATRIX_ROTATION` 270 |
 | Battery | VBAT /2 divider on A13 (GPIO35, internal), read with `analogReadMilliVolts` (the ESP32's ADC isn't linear) |
 | Bootloader | None to enter by hand: the serial chip's DTR/RTS lines reset it into the ROM bootloader for each upload |
 

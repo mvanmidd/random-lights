@@ -119,8 +119,14 @@
 #ifndef MATRIX_ROTATION
 #define MATRIX_ROTATION 0  // 0, 90, 180 or 270
 #endif
+// Is the picture taller than it's wide? Then PATTERNS_MATRIX is its tall list: no text.
+#if MATRIX_ROTATION == 90 || MATRIX_ROTATION == 270
+#define MATRIX_TALL (MATRIX_WIDTH > MATRIX_HEIGHT)
+#else
+#define MATRIX_TALL (MATRIX_HEIGHT > MATRIX_WIDTH)
+#endif
 #ifndef MATRIX_TEXT
-#define MATRIX_TEXT "MERRY CHRISTMAS"  // the scrolling text pattern (letters A-Z, space, !, heart: ~)
+#define MATRIX_TEXT "MERRY CHRISTMAS"  // the scrolling text pattern, wide grids only (letters A-Z, space, !, heart: ~)
 #endif
 
 // ---- More strips ----
