@@ -1,11 +1,20 @@
-// ESP32-S2 and ESP32-S3 Feathers (native USB): USB connection state, saved settings, reboot.
+// ESP32 Feathers: USB connection state, saved settings, reboot. The ESP32-S2 and S3 have
+// native USB; the original ESP32 (HUZZAH32) talks to USB through a serial chip.
 
 #pragma once
 
-#include <USB.h>
 #include <Preferences.h>
 
 // ---- USB connection ----
+#if defined(CONFIG_IDF_TARGET_ESP32)
+// The serial chip hides whether a host is there, and writes to the UART never stall, so
+// it always counts as connected (and the low-battery cutoff can't be used: LightsConfig.h).
+const bool usbConnected = true;
+void beginUsb() {}
+void updateUsb() {}
+#else
+#include <USB.h>
+
 // No VBUS sense pin on this board; unplugging shows up as a bus suspend.
 volatile bool usbConnected = false;
 
@@ -21,6 +30,7 @@ void beginUsb() {
 }
 
 void updateUsb() {}  // usbConnected is kept current by onUsbEvent
+#endif
 
 // ---- Saved settings ----
 // DEFINE_SAVED(name, Type) declares `name` with name.read() / name.write(value), stored in

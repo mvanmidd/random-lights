@@ -3,7 +3,8 @@
 # Usage: ./inventory.sh
 #
 # Boards are matched by Adafruit's USB vendor ID (0x239A), plus Espressif's (0x303A)
-# for an ESP32 sitting in its ROM bootloader. A board in a bootloader may report a
+# for an ESP32 sitting in its ROM bootloader, and the USB serial chips on the HUZZAH32
+# (Silicon Labs CP2104, WCH CH9102; other gadgets use these too). A board in a bootloader may report a
 # different serial than its sketch does, so for lookups, have it running its sketch.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -32,12 +33,13 @@ found = 0
 for p in json.load(sys.stdin).get("detected_ports", []):
     props = p["port"].get("properties", {})
     vid, pid = props.get("vid", "").lower(), props.get("pid", "").lower()
-    if vid not in ("0x239a", "0x303a"):
+    if vid not in ("0x239a", "0x303a", "0x10c4", "0x1a86"):
         continue
     found += 1
     port = p["port"]["address"]
     serial = props.get("serialNumber", "")
-    kind = ", ".join(b.get("name", "") for b in p.get("matching_boards", [])) or "unknown board"
+    kind = ", ".join(b.get("name", "") for b in p.get("matching_boards", [])) or \
+        ("USB serial chip: a HUZZAH32?" if vid in ("0x10c4", "0x1a86") else "unknown board")
     note = "  (in a bootloader: serial may not match; reset it to run its sketch)" \
         if vid == "0x303a" or pid in BOOTLOADER_PIDS else ""
     row = rows.get(serial.lower())

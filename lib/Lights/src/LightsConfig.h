@@ -14,9 +14,10 @@
 #define FEATHER_ESP32S3 3  // Adafruit Feather ESP32-S3 (No PSRAM)
 #define FEATHER_ESP32S2 4  // Adafruit Feather ESP32-S2
 #define FEATHER_RP2040 5   // Adafruit Feather RP2040 (arduino-pico core)
+#define FEATHER_ESP32 6    // Adafruit HUZZAH32 ESP32 Feather (the original ESP32; USB through a CP2104)
 
 #ifndef LIGHTS_BOARD
-#error "Set LIGHTS_BOARD in the device sketch: FEATHER_M0, FEATHER_M4, FEATHER_ESP32S2, FEATHER_ESP32S3 or FEATHER_RP2040"
+#error "Set LIGHTS_BOARD in the device sketch: FEATHER_M0, FEATHER_M4, FEATHER_ESP32S2, FEATHER_ESP32S3, FEATHER_RP2040 or FEATHER_ESP32"
 #elif LIGHTS_BOARD == FEATHER_M0
 #ifndef ADAFRUIT_FEATHER_M0
 #error "LIGHTS_BOARD is FEATHER_M0, but this build targets a different board"
@@ -42,6 +43,11 @@
 #error "LIGHTS_BOARD is FEATHER_RP2040, but this build targets a different board"
 #endif
 #define LIGHTS_BOARD_NAME "Feather RP2040"
+#elif LIGHTS_BOARD == FEATHER_ESP32
+#ifndef ARDUINO_FEATHER_ESP32
+#error "LIGHTS_BOARD is FEATHER_ESP32, but this build targets a different board"
+#endif
+#define LIGHTS_BOARD_NAME "HUZZAH32 ESP32 Feather"
 #else
 #error "Unknown LIGHTS_BOARD"
 #endif
@@ -262,7 +268,7 @@
 
 // ---- Battery ----
 #define BATTERY_NONE 0
-#define BATTERY_VBAT 1   // VBAT through the board's /2 divider into BATTERY_VBAT_PIN (M0, M4)
+#define BATTERY_VBAT 1   // VBAT through the board's /2 divider into BATTERY_VBAT_PIN (M0, M4, HUZZAH32)
 #define BATTERY_GAUGE 2  // LC709203F or MAX17048 fuel gauge on I2C (ESP32-S2, ESP32-S3)
 #ifndef BATTERY_MONITOR
 #if LIGHTS_BOARD == FEATHER_ESP32S3 || LIGHTS_BOARD == FEATHER_ESP32S2
@@ -278,10 +284,12 @@
 #define BATTERY_VBAT_PIN A7  // shares the pad with digital pin 9: keep pin 9 free
 #elif LIGHTS_BOARD == FEATHER_M4
 #define BATTERY_VBAT_PIN A6  // internal, no header pin
+#elif LIGHTS_BOARD == FEATHER_ESP32
+#define BATTERY_VBAT_PIN A13  // GPIO35, internal, no header pin
 #endif
 #endif
-#if BATTERY_MONITOR == BATTERY_GAUGE && !defined(ARDUINO_ARCH_ESP32)
-#error "BATTERY_GAUGE is only supported on the ESP32 Feathers"
+#if BATTERY_MONITOR == BATTERY_GAUGE && !(LIGHTS_BOARD == FEATHER_ESP32S2 || LIGHTS_BOARD == FEATHER_ESP32S3)
+#error "BATTERY_GAUGE is only supported on the ESP32-S2 and ESP32-S3 Feathers"
 #endif
 
 // Low-battery cutoff: on battery (not USB), LOW_READINGS_TO_CUTOFF readings in a row
@@ -289,6 +297,9 @@
 // Turn it off (0) when the strip has its own supply rather than running from the battery.
 #ifndef STRIP_BATTERY_CUTOFF
 #define STRIP_BATTERY_CUTOFF 1
+#endif
+#if LIGHTS_BOARD == FEATHER_ESP32 && STRIP_BATTERY_CUTOFF
+#error "The HUZZAH32 can't tell USB power from battery (its USB goes through a serial chip), so the low-battery cutoff can't work: set STRIP_BATTERY_CUTOFF 0"
 #endif
 #ifndef LOW_BATTERY_V
 #define LOW_BATTERY_V 3.5
@@ -321,6 +332,9 @@ static_assert(STRIP3_LEDS >= 1 && STRIP3_LEDS <= STRIP_MAX_LEDS, "STRIP3_LEDS mu
 #if STRIP_COUNT >= 4
 static_assert(STRIP4_LEDS >= 1 && STRIP4_LEDS <= STRIP_MAX_LEDS, "STRIP4_LEDS must be 1..STRIP_MAX_LEDS");
 #endif
+static_assert(STRIP_BRIGHTNESS >= 1 && STRIP_BRIGHTNESS <= 255 && STRIP_SPARSE_BRIGHTNESS >= 1 &&
+                  STRIP_SPARSE_BRIGHTNESS <= 255,
+              "STRIP_BRIGHTNESS and STRIP_SPARSE_BRIGHTNESS must be 1-255 (256 would wrap to 0: dark)");
 static_assert(STRIP_MAX_LEDS <= 1000, "STRIP_MAX_LEDS above 1000 is probably a typo");
 static_assert(MATRIX_WIDTH >= 1 && MATRIX_HEIGHT >= 1 && MATRIX_WIDTH * MATRIX_HEIGHT <= STRIP_MAX_LEDS,
               "MATRIX_WIDTH x MATRIX_HEIGHT must fit in STRIP_MAX_LEDS");

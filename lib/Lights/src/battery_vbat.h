@@ -1,4 +1,4 @@
-// Battery voltage from the Feather's onboard VBAT divider (M0: A7, M4: A6), with a rough
+// Battery voltage from the Feather's onboard VBAT divider (M0: A7, M4: A6, HUZZAH32: A13), with a rough
 // charge estimate. There's no fuel gauge, so percent comes from a typical LiPo discharge
 // curve; treat it as a guide: under LED load the voltage sags and the estimate reads
 // low; on USB the charger holds it near 4.2V and it reads near 100% while charging.
@@ -10,8 +10,14 @@
 float readVbat() {
   const int SAMPLES = 16;
   uint32_t sum = 0;
+#if defined(ARDUINO_ARCH_ESP32)
+  // The ESP32's ADC isn't linear; the core corrects it with the chip's calibration.
+  for (int i = 0; i < SAMPLES; i++) sum += analogReadMilliVolts(BATTERY_VBAT_PIN);
+  return sum / (float)SAMPLES * 2 / 1000;  // /2 divider
+#else
   for (int i = 0; i < SAMPLES; i++) sum += analogRead(BATTERY_VBAT_PIN);
   return sum / (float)SAMPLES * 2 * 3.3 / 4096;  // 12-bit ADC, 3.3V reference, /2 divider
+#endif
 }
 
 // Typical single-cell LiPo resting voltage vs charge.

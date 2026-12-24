@@ -79,7 +79,30 @@ What we learned bringing it up (2026-12-10):
 - USB state comes from the USB core's events; `beginUsb()` runs before `Serial.begin()`
   to catch them.
 
+## HUZZAH32 ESP32 Feather (`huzzah32-black`)
+
+| Thing | Value |
+|---|---|
+| Board target (FQBN) | `esp32:esp32:featheresp32` (the original ESP32) |
+| USB | Through a Silicon Labs CP2104 serial chip: VID `10C4`, PID `EA60` (newer boards: WCH CH9102, `1A86`/`55D4`). Port `/dev/cu.usbserial-<serial>`. The serial number is the CP2104's |
+| LEDs | NeoPixel FeatherWing, 4 x 8, 500mA. Data on pad **12** = GPIO12 (set with the wing's solder bridges) |
+| Battery | VBAT /2 divider on A13 (GPIO35, internal), read with `analogReadMilliVolts` (the ESP32's ADC isn't linear) |
+| Bootloader | None to enter by hand: the serial chip's DTR/RTS lines reset it into the ROM bootloader for each upload |
+
+- **GPIO12 is a strapping pin on the original ESP32** (it picks the flash voltage at reset):
+  if something holds it high at power-up, the board doesn't boot. (Not on the ESP32-S2/S3,
+  SAMD or RP2040 boards, whose pin 12 is an ordinary pin.) The wing's data input doesn't, so it's fine
+  as the wing's data pin; avoid it for anything with a pull-up.
+- **No way to tell USB from battery.** The serial chip hides whether a host is there, so
+  the firmware always counts it as on USB (UART writes never stall, so printing is
+  harmless). The low-battery cutoff can't work, and turning it on is a compile error.
+- Same NVS settings code as the S2/S3 (`platform_esp32.h`): saved settings survive
+  reflashing.
+
 ## Feather RP2040 (`rp2040-green`)
+
+Unused since 2026-12-22: its FeatherWing moved to huzzah32-black.
+
 
 | Thing | Value |
 |---|---|
@@ -105,7 +128,7 @@ What we learned bringing it up (2026-12-10):
 |---|---|
 | Board target (FQBN) | `esp32:esp32:adafruit_feather_esp32s2` |
 | USB IDs | Sketch: Adafruit `239A`, PID `80EB`/`80EC` (UF2 bootloader `00EB`). ROM bootloader: Espressif `303A` |
-| Strips | Two outputs on a shared 5A wall adapter. Strip 1: data on pin 12, button 6, Adafruit 6026 pebble strand with **BGR** color order (`STRIP_COLOR_ORDER NEO_BGR`), behind a GRB sacrificial pixel on the board. Strip 2: data on pin 11, button 5, standard GRB: a sacrificial pixel then four 12-LED rings (49 LEDs), `PATTERNS_RINGS` with `STRIP2_RING_START 1` |
+| Strips | Two outputs on a shared 5A wall adapter. Strip 1: data on pin 12, button 6, Adafruit 6026 pebble strand with **BGR** color order (`STRIP_COLOR_ORDER NEO_BGR`), behind a GRB sacrificial pixel on the board. Strip 2: data on pin 11, button 5, a standard GRB strip on the Christmas patterns (until 2026-12-22 it was a sacrificial pixel and four 12-LED rings on `PATTERNS_RINGS`) |
 | Battery | Fuel gauge, same code as the ESP32-S3. This board has a MAX17048 at 0x36 (the original S2 in `feather-esp32s2-ws2812b/` has an LC709203F at 0x0B). Low-battery cutoff off: no battery in use |
 | Bootloader | Hold BOOT, tap RESET, release BOOT; `flash.sh` flashes the merged image with esptool |
 

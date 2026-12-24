@@ -8,13 +8,15 @@
 #        COMPILE_ONLY=1             just build
 #
 # The board type comes from the sketch's `#define LIGHTS_BOARD` line (FEATHER_M0, FEATHER_M4,
-# FEATHER_ESP32S2, FEATHER_ESP32S3, FEATHER_RP2040). Only a board of that type is picked, by its USB IDs.
+# FEATHER_ESP32S2, FEATHER_ESP32S3, FEATHER_RP2040, FEATHER_ESP32). Only a board of that type is picked, by its USB IDs.
 #
 # Normal case: a sketch is running, and arduino-cli resets the board into its bootloader
 # itself (1200-baud touch). A board already in its bootloader is flashed directly:
 #   M0/M4: double-tap RESET (bootloader), flashed with bossac.
 #   ESP32-S2/S3: hold BOOT and tap RESET (ROM bootloader), flashed with esptool.
 #   RP2040: hold BOOTSEL and tap RESET (an RPI-RP2 drive appears), the UF2 is copied to it.
+#   HUZZAH32 (ESP32): no separate bootloader mode; its serial chip resets it into the ROM
+#   bootloader for each upload.
 # If no board is found, it waits for one.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -47,8 +49,13 @@ case "$BOARD" in
   FEATHER_RP2040)
     FQBN="rp2040:rp2040:adafruit_feather"; LABEL="Feather RP2040"
     SKETCH_PIDS="0x80f1 0x81f1 0xc0f1 0xc1f1"; BOOT_PIDS="" ;;  # bootloader: a USB drive, below
+  FEATHER_ESP32)
+    FQBN="esp32:esp32:featheresp32"; LABEL="HUZZAH32 ESP32 Feather"
+    # Its USB serial chip's IDs (VID:PID): Silicon Labs CP2104, or WCH CH9102 on newer boards.
+    # Other gadgets use these chips too, so leave only one of them plugged in.
+    SKETCH_PIDS="0x10c4:0xea60 0x1a86:0x55d4"; BOOT_PIDS="" ;;
   *)
-    echo "No known '#define LIGHTS_BOARD' in $INO (got '$BOARD'). Set BOARD=FEATHER_M0|FEATHER_M4|FEATHER_ESP32S2|FEATHER_ESP32S3|FEATHER_RP2040." >&2
+    echo "No known '#define LIGHTS_BOARD' in $INO (got '$BOARD'). Set BOARD=FEATHER_M0|FEATHER_M4|FEATHER_ESP32S2|FEATHER_ESP32S3|FEATHER_RP2040|FEATHER_ESP32." >&2
     exit 1 ;;
 esac
 BUILD="build/$NAME"
@@ -62,7 +69,7 @@ arduino-cli compile -b "$FQBN" --library lib/Lights --output-dir "$BUILD" \
 [ -n "${COMPILE_ONLY:-}" ] && exit 0
 
 # Prints "<port> <mode>" for a board of this type, mode = sketch | boot | rom | uf2. Sketch and
-# bootloader modes match Adafruit's VID plus this board's PIDs, so another kind of
+# bootloader modes match Adafruit's VID plus this board's PIDs (or the VID:PID given), so another kind of
 # Feather is never picked. An ESP32's ROM bootloader shows up as Espressif's generic
 # VID 0x303A (any ESP32 in that mode would match, so don't leave another one in it).
 # An RP2040's BOOTSEL bootloader has no serial port: it's a USB drive named RPI-RP2.
@@ -72,12 +79,13 @@ find_board() {
   arduino-cli board list --format json | SKETCH_PIDS="$SKETCH_PIDS" BOOT_PIDS="$BOOT_PIDS" \
     ESP32="${CHIP:+1}" python3 -c '
 import json, os, sys
-sketch, boot = os.environ["SKETCH_PIDS"].split(), os.environ["BOOT_PIDS"].split()
+ids = lambda name: [i if ":" in i else "0x239a:" + i for i in os.environ[name].split()]
+sketch, boot = ids("SKETCH_PIDS"), ids("BOOT_PIDS")
 for p in json.load(sys.stdin).get("detected_ports", []):
     props = p["port"].get("properties", {})
     vid, pid = props.get("vid", "").lower(), props.get("pid", "").lower()
-    if vid == "0x239a" and pid in sketch: print(p["port"]["address"], "sketch"); break
-    if vid == "0x239a" and pid in boot: print(p["port"]["address"], "boot"); break
+    if vid + ":" + pid in sketch: print(p["port"]["address"], "sketch"); break
+    if vid + ":" + pid in boot: print(p["port"]["address"], "boot"); break
     if vid == "0x303a" and os.environ["ESP32"]: print(p["port"]["address"], "rom"); break'
 }
 

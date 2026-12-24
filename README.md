@@ -23,10 +23,11 @@ pattern across power-downs.
 | Device | Board | Setup |
 |---|---|---|
 | `m4-teddy-tree` | Feather M4 Express | 130 LEDs, 5A wall adapter, button on pin 6; in a kid's room |
-| `m0` | Feather M0 Basic Proto | 100 LEDs, 1A, battery box (2000mAh), button on pin 6 |
+| `m0` | Feather M0 Basic Proto | A sacrificial pixel + four 12-LED rings on the ring patterns (49 LEDs), 1A, battery box (2000mAh), button on pin 6 |
 | `esp32s3-christmas` | Feather ESP32-S3 (No PSRAM) | 140 LEDs, 4A dedicated 5V supply, battery attached |
-| `s2-black-white` | Feather ESP32-S2 | Two outputs: a 100-LED strand (pin 12, button 6) and four 12-LED rings running the ring patterns (pin 11, button 5); 5A wall adapter shared, no battery |
-| `rp2040-green` | Feather RP2040 | NeoPixel FeatherWing (8 x 4 grid, D6 pad = GPIO8) running the matrix patterns; tree topper or ornament on USB, 500mA, no buttons |
+| `s2-black-white` | Feather ESP32-S2 | Two outputs: a 100-LED strand (pin 12, button 6) and a standard GRB strip (pin 11, button 5), both on the Christmas patterns; 5A wall adapter shared, no battery |
+| `huzzah32-black` | HUZZAH32 ESP32 Feather | NeoPixel FeatherWing (8 x 4 grid, data on pad 12) running the matrix patterns; tree topper or ornament on USB, 500mA, no buttons |
+| `rp2040-green` | Feather RP2040 | Unused (the FeatherWing moved to huzzah32-black); its sketch drives the wing from the D6 pad = GPIO8 |
 
 One-time setup: `brew install arduino-cli`, then install the cores (`adafruit:samd`,
 `esp32:esp32`, and `rp2040:rp2040` from
@@ -56,7 +57,9 @@ COMPILE_ONLY=1 ./flash.sh m0        # just build
 of that type. If the board isn't on USB or a sketch crashed it, put it in its bootloader
 and run `flash.sh` again: on the M0/M4 double-tap RESET; on the ESP32-S2/S3 hold BOOT, tap
 RESET, release BOOT; on the RP2040 hold BOOTSEL, tap RESET, release BOOTSEL (an RPI-RP2
-drive appears, and `flash.sh` copies the UF2 to it). `WAIT_SECS=600 ./flash.sh ...` waits longer for you to plug it in.
+drive appears, and `flash.sh` copies the UF2 to it). The HUZZAH32 has no bootloader to
+enter by hand: its USB serial chip resets it for every upload. Its port is
+`/dev/cu.usbserial-*`, so give `monitor.sh`/`send.sh` `PORT=/dev/cu.usbserial-XXXX`. `WAIT_SECS=600 ./flash.sh ...` waits longer for you to plug it in.
 `monitor.sh`/`send.sh` use the first USB serial port; with several boards plugged in, set
 `PORT=/dev/cu.usbmodemXXXX`.
 
@@ -83,7 +86,7 @@ Every setting, with its default, is in `lib/Lights/src/LightsConfig.h`. The main
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `LIGHTS_BOARD` | required | `FEATHER_M0`, `FEATHER_M4`, `FEATHER_ESP32S2`, `FEATHER_ESP32S3` or `FEATHER_RP2040`. Also picks the compiler target and upload method in `flash.sh`; a mismatch is a compile error |
+| `LIGHTS_BOARD` | required | `FEATHER_M0`, `FEATHER_M4`, `FEATHER_ESP32S2`, `FEATHER_ESP32S3`, `FEATHER_RP2040` or `FEATHER_ESP32` (HUZZAH32). Also picks the compiler target and upload method in `flash.sh`; a mismatch is a compile error |
 | `STRIP_DATA_PIN` | required | Strip data pin (silkscreen number) |
 | `STRIP_LEDS` | required | Number of LEDs, until calibrated (see below) |
 | `STRIP_MAX_LEDS` | 300 | Longest strip calibration can measure (sets the buffer size) |
@@ -100,7 +103,7 @@ Every setting, with its default, is in `lib/Lights/src/LightsConfig.h`. The main
 | `CALIBRATE_HOLD_MS` | 3000 | Hold a button this long to calibrate the LED count; 0 = off |
 | `BUTTON_WIRING` | `BUTTON_TO_3V` | Buttons wired to 3V (internal pull-down) or `BUTTON_TO_GND` (pull-up). No resistor needed either way |
 | `STATUS_LED_PIN` | 13 | Battery-level blinks; `PIN_NONE` to disable |
-| `BATTERY_MONITOR` | by board | `BATTERY_VBAT` (M0/M4: VBAT divider on `BATTERY_VBAT_PIN`), `BATTERY_GAUGE` (ESP32-S2/S3 fuel gauge), `BATTERY_NONE` (RP2040: no VBAT sense) |
+| `BATTERY_MONITOR` | by board | `BATTERY_VBAT` (M0/M4/HUZZAH32: VBAT divider on `BATTERY_VBAT_PIN`), `BATTERY_GAUGE` (ESP32-S2/S3 fuel gauge), `BATTERY_NONE` (RP2040: no VBAT sense) |
 | `STRIP_BATTERY_CUTOFF` | 1 | Turn the strip off when the battery runs low (only if the strip runs from the battery) |
 | `STRIP_COUNT` | 1 | Number of strips, 1-4 (see Several strips) |
 | `REMEMBER_PATTERN` | 1 | Restore the last chosen pattern at power-up (`REMEMBER_PATTERN=0 ./flash.sh` overrides) |
@@ -203,8 +206,9 @@ originals on any strip, and `a` cycles every pattern in every set.
 | `PATTERNS_MATRIX` | Matrix Christmas, `A`-`J` (below) | grids, such as the NeoPixel FeatherWing |
 | `PATTERNS_ORIGINAL` | The 10 originals | |
 
-With two strips on different sets, one letter means a different pattern on each: on
-s2-black-white, `./send.sh C` shows snowfall on strip 1 and comets on the rings.
+With two strips on different sets, one letter means a different pattern on each: with
+one strip on `PATTERNS_XMAS` and one on `PATTERNS_RINGS`, `./send.sh C` shows snowfall on the
+first and comets on the rings.
 
 ### Christmas (`PATTERNS_XMAS`)
 
