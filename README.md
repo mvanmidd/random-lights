@@ -15,7 +15,6 @@ pattern across power-downs.
 | `lib/Lights/` | The shared firmware all devices run (header-only Arduino library) |
 | `flash.sh` | Compile + upload: `./flash.sh <name>` |
 | `monitor.sh`, `send.sh` | Read serial; send a serial command |
-| `inventory.md`, `inventory.sh` | Which physical board is which (by USB serial number) |
 | `tools/` | Debugging sketches (`diag/`: pin 12 + VBAT check on the M0; `neotest/`: NeoPixel-only strip test; `colororder/`: find a strip's color order) |
 | `docs/hardware-notes.md` | Per-board notes and what we learned bringing them up |
 | `feather-esp32s2-ws2812b/` | The original ESP32-S2 project (separate, older code; its own scripts) |
@@ -108,14 +107,14 @@ Every setting, with its default, is in `lib/Lights/src/LightsConfig.h`. The main
 | `STRIP_COUNT` | 1 | Number of strips, 1-4 (see Several strips) |
 | `REMEMBER_PATTERN` | 1 | Restore the last chosen pattern at power-up (`REMEMBER_PATTERN=0 ./flash.sh` overrides) |
 | `XMAS_CYCLE_MS` | 30000 | Time per pattern in the Christmas rotation |
-| `DEVICE_NAME` | "(unnamed)" | Shown at boot and by `?`; match `inventory.md` |
+| `DEVICE_NAME` | "(unnamed)" | Shown at boot and by `?`; match the board's name in `~/src/feather-inventory` |
 
 Pin clashes (two settings on the same pin, anything on the M0's pin 9 battery sense or
 the ESP32 fuel gauge's SDA/SCL) are caught at compile time.
 
 **New board:** copy a device folder to `devices/<new-name>/`, rename the `.ino` to
 `<new-name>.ino` (Arduino requires the names to match), edit the settings, `./flash.sh
-<new-name>`, and add it to `inventory.md`.
+<new-name>`, and add it to `~/src/feather-inventory/inventory.md`.
 
 ## Several strips (`STRIP_COUNT`)
 
@@ -336,7 +335,7 @@ one flash write; it skips the write if nothing changed.
 
 ## Inventory
 
-`inventory.md` lists every board by its USB serial number (fixed in the chip): name
-(matching a label on the board), power source, LED count and which device folder it
-runs. `./inventory.sh` lists the connected Feathers and looks each one up, or prints the
-serial to add for a board that isn't listed yet.
+Boards from all projects are tracked in a separate repo, `~/src/feather-inventory`
+(`mvanmidd/feather-inventory` on GitHub). `~/src/feather-inventory/inventory.sh` lists the
+connected Feathers and looks each one up by USB serial number. After flashing a board, update
+its row there.

@@ -53,7 +53,7 @@
 #endif
 
 #ifndef DEVICE_NAME
-#define DEVICE_NAME "(unnamed)"  // shown at boot and by '?'; match inventory.md
+#define DEVICE_NAME "(unnamed)"  // shown at boot and by '?'; match ~/src/feather-inventory
 #endif
 
 // ---- Strip ----
