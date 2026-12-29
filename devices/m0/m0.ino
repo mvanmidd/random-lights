@@ -13,7 +13,7 @@
 #define STRIP_COLOR_ORDER NEO_GRB
 #define STRIP_PATTERN_SET PATTERNS_RINGS
 #define STRIP_RING_LEDS 12
-#define STRIP_RING_START 1  // skip the sacrificial pixel; it shows the rings' average color
+#define STRIP_RING_START 0  // skip the sacrificial pixel; it shows the rings' average color
 
 // Button from pin 6 to 3V: short press = next pattern, hold 1s and release = resume
 // rotating, hold 3s = calibrate the LED count.
