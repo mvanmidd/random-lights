@@ -19,7 +19,7 @@
 // Strip 2: a standard GRB strip (2026-12-22; it used to be four 12-LED rings). Data on
 // pin 11 and button on pin 5 (the defaults: one below strip 1's). Runs the Christmas
 // patterns, like strip 1.
-#define STRIP2_LEDS 100  // until calibrated (hold button 5 for 3s)
+#define STRIP2_LEDS 167  // measured by calibration (hold button 5 for 3s to redo)
 #define STRIP2_COLOR_ORDER NEO_GRB
 
 // Buttons from their pin to 3V: short press = next pattern, hold 1s and release = resume
